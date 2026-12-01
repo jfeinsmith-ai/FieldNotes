@@ -41,6 +41,14 @@ android {
     androidResources {
         noCompress += ['zip', 'onnx']
     }
+    testOptions {
+        unitTests.all {
+            // Keep date-dependent tests independent of the build machine's zone and locale.
+            systemProperty 'user.timezone', 'UTC'
+            systemProperty 'user.language', 'en'
+            systemProperty 'user.country', 'US'
+        }
+    }
 }
 
 tasks.register('checkSpeechModel') {
@@ -61,4 +69,10 @@ dependencies {
     implementation files('libs/sherpa-onnx-1.13.2.aar')
     implementation 'com.alphacephei:vosk-android:0.3.75'
     implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar only has stubs for org.json; the real library backs TaskMarkdown.forExport on the JVM.
+    testImplementation 'org.json:json:20240303'
+    // Parses exported frontmatter to prove it is valid YAML.
+    testImplementation 'org.yaml:snakeyaml:2.2'
 }
