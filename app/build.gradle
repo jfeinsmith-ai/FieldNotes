@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.jeff.fieldnotes'
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+    defaultConfig {
+        applicationId 'com.jeff.fieldnotes'
+        minSdk 33
+        targetSdk 35
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        versionCode 16
+        versionName '2.2.9'
+    }
+    signingConfigs {
+        debug {
+            def fieldnotesKey = System.getenv('FIELDNOTES_SIGNING_KEYSTORE')
+            if (fieldnotesKey) {
+                storeFile = file(fieldnotesKey)
+                storeType = 'pkcs12'
+                // 2.2.10+ key: password and alias come from the environment.
+                // Without them, the legacy 2.0.1-2.2.9 key defaults apply.
+                def keyPassword = System.getenv('FIELDNOTES_SIGNING_PASSWORD')
+                if (keyPassword) {
+                    storePassword = keyPassword
+                    it.keyPassword = keyPassword
+                    keyAlias = System.getenv('FIELDNOTES_SIGNING_ALIAS') ?: 'fieldnotes'
+                }
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    packaging {
+        resources.excludes += ['META-INF/AL2.0', 'META-INF/LGPL2.1']
+    }
+    androidResources {
+        noCompress += ['zip', 'onnx']
+    }
+}
+
+tasks.register('checkSpeechModel') {
+    doLast {
+        if (!file('libs/sherpa-onnx-1.13.2.aar').isFile() ||
+            !file('src/main/assets/speaker-segmentation.onnx').isFile() ||
+            !file('src/main/assets/speaker-embedding.onnx').isFile()) {
+            throw new GradleException('Fetch the diarization dependencies with tools/fetch-diarization.sh.')
+        }
+        if (!file('src/main/assets/speech-model.zip').isFile()) {
+            throw new GradleException('Download the English speech model first with tools/fetch-model.sh.')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('checkSpeechModel') }
+
+dependencies {
+    implementation files('libs/sherpa-onnx-1.13.2.aar')
+    implementation 'com.alphacephei:vosk-android:0.3.75'
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.1'
+}

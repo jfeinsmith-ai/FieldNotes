@@ -1,0 +1,41 @@
+Vosk Android 0.3.75
+Copyright Alpha Cephei Inc.
+Apache License 2.0
+https://github.com/alphacep/vosk-api
+
+Vosk small US English model 0.15
+Alpha Cephei Inc.
+Apache License 2.0
+https://alphacephei.com/vosk/models
+
+Java Native Access 5.18.1
+Copyright Timothy Wall and contributors.
+Apache License 2.0 or LGPL 2.1 or later. Distributed here under Apache License 2.0.
+https://github.com/java-native-access/jna
+
+The Apache License 2.0 text accompanies these notices.
+
+LiteRT-LM 0.18.1
+The LiteRT-LM Authors
+Apache License 2.0
+https://github.com/google-ai-edge/LiteRT-LM
+
+Qwen2.5-1.5B-Instruct LiteRT model, downloaded separately
+Apache License 2.0
+https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct
+
+sherpa-onnx 1.13.2
+The sherpa-onnx authors. Apache License 2.0.
+https://github.com/k2-fsa/sherpa-onnx
+
+Pyannote Segmentation 3.0, INT8 ONNX conversion distributed by sherpa-onnx
+Hervé Bredin and contributors. MIT License.
+https://huggingface.co/pyannote/segmentation-3.0
+
+3D-Speaker ERes2Net Base, 16 kHz ONNX conversion distributed by sherpa-onnx
+Alibaba DAMO Academy and contributors. Apache License 2.0.
+https://github.com/modelscope/3D-Speaker
+
+ONNX Runtime Android binaries distributed with sherpa-onnx
+Copyright Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime
