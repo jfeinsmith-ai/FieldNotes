@@ -1,0 +1,18 @@
+# Build output and local machine config
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+
+# Fetched by tools/fetch-model.sh and tools/fetch-diarization.sh
+app/libs/
+app/src/main/assets/speech-model.zip
+app/src/main/assets/speaker-embedding.onnx
+app/src/main/assets/speaker-segmentation.onnx
+
+# Signing material never goes in the repo
+*.p12
+*.jks
+*.keystore
+keystore-password.txt
