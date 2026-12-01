@@ -19,7 +19,6 @@ final class TaskMarkdown {
     private static final Pattern CHECKBOX = Pattern.compile("^(?:(?:[-*+]|\\d+[.)])\\h+)?\\[([ xX])\\]\\h*(.*)$");
     private static final Pattern BLOCK_START = Pattern.compile(
         "^(?:#{1,6}(?:\\h|$)|>|```|~~~|[-*+](?:\\h|$)|\\d+[.)]\\h|(?:[-*_]\\h*){3,})");
-    private static final Pattern DUE = Pattern.compile("\\s+📅\\s*(.*)$");
     private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern RELATIVE_DUE = Pattern.compile(
         "(?i)\\h+(the day after tomorrow|today|tomorrow|tonight|"
@@ -84,20 +83,15 @@ final class TaskMarkdown {
         }
     }
 
-    private static void addTask(Map<String, String> tasks, String description, LocalDate recordingDate) {
-        Matcher due = DUE.matcher(description);
-        String date = "";
-        if (due.find()) {
-            date = due.group(1).strip();
-            description = description.substring(0, due.start()).stripTrailing();
-        }
+    private static void addTask(Map<String, String> tasks, String raw, LocalDate recordingDate) {
+        TaskDates.Fields fields = TaskDates.strip(raw);
+        String description = fields.description;
         if (description.isBlank()) return;
-        String suffix = dueDateSuffix(description, recordingDate, date);
+        TaskDates.Result dates = TaskDates.resolve(fields, recordingDate, null);
+        String task = description + dates.suffix(recordingDate);
         String key = description.toLowerCase(Locale.ROOT).replaceAll("[.!]+$", "");
-        String previous = tasks.putIfAbsent(key, description + suffix);
-        if (previous != null && !suffix.isEmpty() && !DUE.matcher(previous).find()) {
-            tasks.put(key, description + suffix);
-        }
+        String previous = tasks.putIfAbsent(key, task);
+        if (previous != null && dates.due != null && !previous.contains(" 📅 ")) tasks.put(key, task);
     }
 
     /** True when the shared resolver recognizes a relative deadline at the end of the task. */
@@ -146,10 +140,10 @@ final class TaskMarkdown {
     static String shareText(String description) {
         String text = description.strip();
         int marker = text.lastIndexOf(" 📅 ");
-        if (marker < 0) return text;
-        String date = text.substring(marker + " 📅 ".length()).strip();
-        if (!validDate(date)) return text;
-        return text.substring(0, marker).stripTrailing() + "\nDue " + date;
+        if (marker < 0) return TaskDates.strip(text).description;
+        LocalDate due = TaskDates.validDate(text.substring(marker + " 📅 ".length()));
+        if (due == null) return text;
+        return TaskDates.strip(text).description + "\nDue " + due;
     }
 
     /** A double-quoted YAML string that also escapes characters YAML does not allow unescaped. */

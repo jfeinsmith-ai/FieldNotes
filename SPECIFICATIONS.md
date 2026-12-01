@@ -1,10 +1,28 @@
+# Shared Obsidian Tasks date rules (unreleased)
+
+To-do Voice Memo, Meeting Notes and Doctor Visit Notes now share one resolver (`TaskDates`), resolved against the original local recording date. Each task ends with `[#needs-date] [#verify-date] [⏫] ➕ YYYY-MM-DD [📅 YYYY-MM-DD]`. Tags come before the emoji fields.
+
+- **➕ created date:** the recording date. Visit notes fall back to the entry date when the recording date is unknown. To-do and Meeting Notes leave ➕ out in that case.
+- **📅 due date, in order of precedence:**
+  1. Today, tomorrow, the day after tomorrow, and tonight. A bare weekday is its next occurrence, counting the recording day itself. “Next <weekday>” is that day in the following Monday-to-Sunday week. These must come at the end of the task, as before.
+  2. “In/within N days, weeks or months”. A couple counts as 2 and a few as 3, so “a couple of weeks” is 14 days and “a few weeks” is 21.
+  3. “N business days” skips weekends.
+  4. “End of the month” is the month's last day, and “end of next month” is the last day of the following month.
+  5. “Before your next visit” is the day before a `next-appointment` date. This applies to visit notes only.
+  6. A calendar date that the model wrote with 📅.
+- **⏫:** “right away”, “as soon as possible”, “ASAP”, “immediately” and “today”. These fall due on the recording date unless another rule applied first.
+- **#verify-date:** ambiguous wording such as “soon”, “at some point”, “next week”, “next month”, “end of the week” and ranges like “2-3 months”. Visit notes also list these under Open Questions.
+- **#needs-date:** any task left without a due date.
+- When the recording date is unknown, relative wording stays in the task without a 📅 date.
+- Dates or fields the model wrote itself are replaced by the app's fields. Sharing a task drops these fields and keeps the due date as “Due YYYY-MM-DD”.
+
 # Doctor Visit Notes prompt (unreleased)
 
 A third built-in prompt, **Doctor Visit Notes**, appears in the summary prompt picker and in **⋮ → Regenerate summary**. It turns a speaker-labeled appointment transcript into a plain-language visit note with the frontmatter `type: visit-summary`, `date`, `provider`, `specialty`, `facility`, `patient`, `attendees`, `visit-type`, `next-appointment` and `tags: [health/visit]`, and the sections At a Glance through Glossary. Existing installs get the prompt the next time Prompts or the picker opens; it can be edited like the others.
 
 - **Prompt size.** Jeff's full prompt (5.3 KB, roughly 1,300 to 1,400 tokens) fits the 6 KB prompt limit but not the 4,096-token window of the on-device Qwen2.5-1.5B model together with a full transcript chunk and a 14-section note. The seeded prompt keeps the structure, ground rules and Tasks format in 3.4 KB and moves date math to the app. Visit notes get 1,800 output tokens instead of 1,650.
 - **Long visits.** Transcripts over 3,400 characters (about 4 to 5 minutes of talk) are condensed in passes first. The visit evidence pass is told to keep medication names, doses, frequencies, vitals, lab values and deadline wording verbatim, but detail can still be lost on long visits.
-- **Dates.** The model keeps the spoken timeframe at the end of each task; Fieldnotes adds `➕` (recording date) and `📅`. The shared To-do and Meeting Notes rules apply first (today, tonight, tomorrow, the day after tomorrow, bare weekday including the recording day, “next <weekday>” in the following calendar week). Visit notes also resolve “in/within N days, weeks or months” (a couple = 2, a few = 3), business days, “end of the month”, “end of next month” and “before your next visit” (the day before a `next-appointment` date). “Right away”, “as soon as possible”, “ASAP”, “immediately”, “today” and “tonight” add `⏫` and fall due on the recording date. Tasks without a resolvable date get `#needs-date`; “soon”, “at some point”, “next week”, ranges such as “2-3 months” get `#verify-date` and a line under Open Questions. Unknown recording dates leave the wording unresolved.
+- **Dates.** Visit notes use the shared task-date rules below. The model keeps the spoken timeframe at the end of each task; Fieldnotes adds the fields.
 - **Action items** are rebuilt as `- [ ] Task #owner/<patient|caregiver|provider|staff|unresolved> [#needs-date] [#verify-date] [⏫] ➕ YYYY-MM-DD [📅 YYYY-MM-DD]`, grouped under Patient, Caregiver, Provider / Office and Unassigned; empty groups are omitted.
 - **Export .md** keeps the note as saved, named `Visit Summary - <Provider> - <date>.md`.
 

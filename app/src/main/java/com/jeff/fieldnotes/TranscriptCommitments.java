@@ -45,7 +45,8 @@ final class TranscriptCommitments {
                 if (task.endsWith("?")) continue;
                 task = task.substring(0, 1).toUpperCase(Locale.ROOT) + task.substring(1);
                 if (!task.matches("(?s).*[.!?]$")) task += ".";
-                String item = "- [ ] **" + owner + ":** " + task + TaskMarkdown.dueDateSuffix(task, recordingDate, "");
+                String item = "- [ ] **" + owner + ":** " + task
+                    + TaskDates.resolve(TaskDates.strip(task), recordingDate, null).suffix(recordingDate);
                 String source = turn.startMs < 0 ? "" : " <!-- fieldnotes-source:" + transcript.sourceKey(index) + " -->";
                 tasks.putIfAbsent(item, item + source);
             }

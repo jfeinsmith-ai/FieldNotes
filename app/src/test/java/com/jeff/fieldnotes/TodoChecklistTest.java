@@ -28,7 +28,7 @@ public class TodoChecklistTest {
 
     @Test
     public void reportedDecemberFirstExampleResolvesTomorrow() {
-        assertEquals(checklist("Call the vet tomorrow 📅 2026-12-02", "Pick up the prescription"),
+        assertEquals(checklist("Call the vet tomorrow ➕ 2026-12-01 📅 2026-12-02", "Pick up the prescription #needs-date ➕ 2026-12-01"),
             parse("## Tasks\n\n- [ ] Call the vet tomorrow\n- [ ] Pick up the prescription"));
     }
 
@@ -42,13 +42,13 @@ public class TodoChecklistTest {
             + "[ ] Email the landlord\n"
             + "* [ ] Charge the camera\n"
             + "+ [ ] Order printer ink\n";
-        assertEquals(checklist("Buy milk", "Water the plants", "Email the landlord", "Charge the camera",
-            "Order printer ink"), parse(model));
+        assertEquals(checklist("Buy milk #needs-date ➕ 2026-12-01", "Water the plants #needs-date ➕ 2026-12-01", "Email the landlord #needs-date ➕ 2026-12-01", "Charge the camera #needs-date ➕ 2026-12-01",
+            "Order printer ink #needs-date ➕ 2026-12-01"), parse(model));
     }
 
     @Test
     public void dropsCompletedTasks() {
-        assertEquals(checklist("Book flights"),
+        assertEquals(checklist("Book flights #needs-date ➕ 2026-12-01"),
             parse("## Tasks\n- [x] Renew the lease\n- [X] Pay the plumber\n- [ ] Book flights"));
     }
 
@@ -61,20 +61,20 @@ public class TodoChecklistTest {
             + "  quarterly report and the 2.5 percent\n"
             + "  budget change\n"
             + "- [ ] Call Ann";
-        assertEquals(checklist("Email Dr. Smith about the quarterly report and the 2.5 percent budget change",
-            "Call Ann"), parse(model));
+        assertEquals(checklist("Email Dr. Smith about the quarterly report and the 2.5 percent budget change #needs-date ➕ 2026-12-01",
+            "Call Ann #needs-date ➕ 2026-12-01"), parse(model));
     }
 
     @Test
     public void dateMarkerAndIsoDateMayBeOnSeparateLines() {
         String model = "## Tasks\n- [ ] Renew the car\n  registration 📅\n  2026-12-15\n";
-        assertEquals(checklist("Renew the car registration 📅 2026-12-15"), parse(model));
+        assertEquals(checklist("Renew the car registration ➕ 2026-12-01 📅 2026-12-15"), parse(model));
     }
 
     @Test
     public void wrappedRelativeDeadlineResolves() {
         String model = "## Tasks\n- [ ] Send the draft to Mr. Lee by\n  next Monday";
-        assertEquals(checklist("Send the draft to Mr. Lee by next Monday 📅 2026-12-07"), parse(model));
+        assertEquals(checklist("Send the draft to Mr. Lee by next Monday ➕ 2026-12-01 📅 2026-12-07"), parse(model));
     }
 
     @Test
@@ -90,12 +90,12 @@ public class TodoChecklistTest {
             + "> a quote\n"
             + "- [x] Done already\n"
             + "  continuation of a completed task\n";
-        assertEquals(checklist("Call Ann", "Buy stamps", "Mail the card"), parse(model));
+        assertEquals(checklist("Call Ann #needs-date ➕ 2026-12-01", "Buy stamps #needs-date ➕ 2026-12-01", "Mail the card #needs-date ➕ 2026-12-01"), parse(model));
     }
 
     @Test
     public void windowsLineEndingsAreHandled() {
-        assertEquals(checklist("Buy milk tomorrow 📅 2026-12-02", "Call Ann"),
+        assertEquals(checklist("Buy milk tomorrow ➕ 2026-12-01 📅 2026-12-02", "Call Ann #needs-date ➕ 2026-12-01"),
             parse("## Tasks\r\n\r\n- [ ] Buy milk\r\n  tomorrow\r\n- [ ] Call Ann\r\n"));
     }
 
@@ -104,7 +104,7 @@ public class TodoChecklistTest {
     @Test
     public void stripsCodeFenceAndFrontmatterFromModelOutput() {
         String model = "```markdown\n---\ntitle: Errands\n---\n## Tasks\n\n- [ ] Buy milk\n```";
-        assertEquals(checklist("Buy milk"), parse(model));
+        assertEquals(checklist("Buy milk #needs-date ➕ 2026-12-01"), parse(model));
     }
 
     // --- no-task result and unrecognized output ---
@@ -134,19 +134,19 @@ public class TodoChecklistTest {
 
     @Test
     public void mergesDuplicatesIgnoringCaseAndTrailingPunctuation() {
-        assertEquals(checklist("Buy milk", "Call Ann"),
+        assertEquals(checklist("Buy milk #needs-date ➕ 2026-12-01", "Call Ann #needs-date ➕ 2026-12-01"),
             parse("## Tasks\n- [ ] Buy milk\n- [ ] Call Ann\n- [ ] buy milk.\n- [ ] BUY MILK!"));
     }
 
     @Test
     public void duplicateWithADateReplacesTheUndatedCopy() {
-        assertEquals(checklist("Buy milk 📅 2026-12-03"),
+        assertEquals(checklist("Buy milk ➕ 2026-12-01 📅 2026-12-03"),
             parse("## Tasks\n- [ ] Buy milk\n- [ ] Buy milk 📅 2026-12-03"));
     }
 
     @Test
     public void firstDatedDuplicateWins() {
-        assertEquals(checklist("Buy milk 📅 2026-12-03"),
+        assertEquals(checklist("Buy milk ➕ 2026-12-01 📅 2026-12-03"),
             parse("## Tasks\n- [ ] Buy milk 📅 2026-12-03\n- [ ] Buy milk 📅 2026-12-09"));
     }
 
@@ -154,19 +154,19 @@ public class TodoChecklistTest {
 
     @Test
     public void invalidDatesAreRemovedButTheTaskIsKept() {
-        assertEquals(checklist("Pay rent", "File taxes", "Buy a gift"),
+        assertEquals(checklist("Pay rent #needs-date ➕ 2026-12-01", "File taxes #needs-date ➕ 2026-12-01", "Buy a gift #needs-date ➕ 2026-12-01"),
             parse("## Tasks\n- [ ] Pay rent 📅 2026-02-30\n- [ ] File taxes 📅 someday\n- [ ] Buy a gift 📅"));
     }
 
     @Test
     public void validExplicitDatesArePreserved() {
-        assertEquals(checklist("Renew the passport 📅 2027-03-01"),
+        assertEquals(checklist("Renew the passport ➕ 2026-12-01 📅 2027-03-01"),
             parse("## Tasks\n- [ ] Renew the passport 📅 2027-03-01"));
     }
 
     @Test
     public void unknownRecordingDateKeepsRelativeWordingWithoutAMarker() {
-        assertEquals(checklist("Call the vet tomorrow", "Renew the passport 📅 2027-03-01"),
+        assertEquals(checklist("Call the vet tomorrow #needs-date", "Renew the passport 📅 2027-03-01"),
             TaskMarkdown.fromModel("## Tasks\n- [ ] Call the vet tomorrow\n- [ ] Renew the passport 📅 2027-03-01",
                 null));
     }
