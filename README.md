@@ -46,4 +46,8 @@ To sign a build that installs over the current app, set `FIELDNOTES_SIGNING_KEYS
 
 On Windows use Git Bash or WSL for the fetch scripts and `gradlew.bat assembleDebug` for Gradle. The fetch scripts verify upstream SHA-256 hashes. The APK is written to `app/build/outputs/apk/debug/`. Set up the separate pinned [Qwen2.5-1.5B-Instruct model](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/tree/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b) through Prompts after installation.
 
+## Run the tests
+
+JVM unit tests live in `app/src/test` and run with `./gradlew test` (or `testDebugUnitTest` for one variant). They cover relative deadline resolution, To-do Voice Memo checklist parsing and sharing, Meeting Notes action items, Markdown export frontmatter and ElevenLabs keyterm parsing. Gradle still needs the fetched dependencies above because the build checks for them first. Tests marked `@Ignore("Known bug: …")` record behavior the spec describes that the code doesn't meet yet.
+
 See [SPECIFICATIONS.md](SPECIFICATIONS.md) for release scope, build details, and verification status. Third-party notices accompany the app assets.
