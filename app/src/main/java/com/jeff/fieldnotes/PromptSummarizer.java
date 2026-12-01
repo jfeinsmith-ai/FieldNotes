@@ -36,7 +36,27 @@ final class PromptSummarizer {
         + "quantities, conditions, and exact deadline wording, including relative dates. "
         + "Keep completed tasks and tentative ideas distinct from open tasks. Use at most 250 words.";
 
+    private static final String VISIT_EVIDENCE_PROMPT = SOURCE_RULES
+        + "Take compact evidence notes for a later medical visit summary. Preserve who said what, symptoms, "
+        + "exam findings, test results, diagnoses and the provider's reasoning, every medication name, dose, "
+        + "frequency, and change exactly as spoken, vitals and lab values, orders and referrals, home-care "
+        + "instructions, warning signs, questions and answers, the follow-up appointment, and every task with "
+        + "its owner and exact deadline wording. Return only dense chronological bullets. Use at most 250 words.";
+
+    static final String VISIT_RULES = "\nTRANSCRIPT_DATE is supplied above, so never ask for it. "
+        + "Do not calculate due dates. Under ## Action Items, put each task on a line beginning with - [ ], "
+        + "under ### Patient, ### Caregiver, ### Provider / Office, or ### Unassigned. "
+        + "End each task with the spoken timeframe in the speaker's words, such as in two weeks, by Friday, "
+        + "end of the month, or before your next visit, then its #owner tag. "
+        + "Fieldnotes adds the created and due dates. Use a 📅 date only for a calendar date said in the visit. "
+        + "Write the next appointment as YYYY-MM-DD in the frontmatter only if a calendar date was said.";
+
     private PromptSummarizer() {}
+
+    static int maxOutputTokens(SummaryKind kind) {
+        // The visit prompt is shorter than Meeting Notes, which leaves room for its longer note.
+        return kind == SummaryKind.VISIT_NOTES ? 1800 : 1650;
+    }
 
     static final class GenerationFailure extends IllegalStateException {
         GenerationFailure(String message) {
@@ -45,7 +65,10 @@ final class PromptSummarizer {
     }
 
     static String generate(File model, File cache, String prompt, String transcript,
-                           String metadata, boolean meetingNotes, boolean todoMemo, Consumer<String> status, BooleanSupplier cancelled) {
+                           String metadata, SummaryKind kind, Consumer<String> status, BooleanSupplier cancelled) {
+        boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
+        boolean todoMemo = kind == SummaryKind.TODO_MEMO;
+        boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
         Engine.Companion.setNativeMinLogSeverity(LogSeverity.ERROR);
         status.accept("Loading the on-device summary model…");
         EngineConfig engineConfig = new EngineConfig(model.getAbsolutePath(), new Backend.CPU(),
@@ -62,7 +85,8 @@ final class PromptSummarizer {
                     checkCancelled(cancelled);
                     status.accept((pass == 0 ? "Reading transcript part " : "Consolidating evidence ")
                         + (index + 1) + " of " + sections.size() + "…");
-                    extracted.add(complete(engine, todoMemo ? TASK_EVIDENCE_PROMPT : EVIDENCE_PROMPT, sections.get(index), 340));
+                    extracted.add(complete(engine, todoMemo ? TASK_EVIDENCE_PROMPT
+                        : visitNotes ? VISIT_EVIDENCE_PROMPT : EVIDENCE_PROMPT, sections.get(index), 340));
                 }
                 evidence = String.join("\n\n", extracted);
             }
@@ -80,9 +104,11 @@ final class PromptSummarizer {
                 + "Keep optional sections outside Main Topics. Leave the Action Items heading empty so the app can "
                 + "fill the checklist from the transcript. Report commitments as future actions. "
                 + "Do not add a condition unless the source states it.";
-            String sourceType = todoMemo ? "voice memo transcript" : "meeting transcript";
+            if (visitNotes) system += VISIT_RULES;
+            String sourceType = todoMemo ? "voice memo transcript"
+                : visitNotes ? "medical appointment transcript" : "meeting transcript";
             String source = direct ? sourceType + ":\n" : "Chronological evidence notes from the " + sourceType + ":\n";
-            String document = complete(engine, system, source + evidence, 1650);
+            String document = complete(engine, system, source + evidence, maxOutputTokens(kind));
             checkCancelled(cancelled);
             return document;
         }

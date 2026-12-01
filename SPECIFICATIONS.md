@@ -1,3 +1,13 @@
+# Doctor Visit Notes prompt (unreleased)
+
+A third built-in prompt, **Doctor Visit Notes**, appears in the summary prompt picker and in **⋮ → Regenerate summary**. It turns a speaker-labeled appointment transcript into a plain-language visit note with the frontmatter `type: visit-summary`, `date`, `provider`, `specialty`, `facility`, `patient`, `attendees`, `visit-type`, `next-appointment` and `tags: [health/visit]`, and the sections At a Glance through Glossary. Existing installs get the prompt the next time Prompts or the picker opens; it can be edited like the others.
+
+- **Prompt size.** Jeff's full prompt (5.3 KB, roughly 1,300 to 1,400 tokens) fits the 6 KB prompt limit but not the 4,096-token window of the on-device Qwen2.5-1.5B model together with a full transcript chunk and a 14-section note. The seeded prompt keeps the structure, ground rules and Tasks format in 3.4 KB and moves date math to the app. Visit notes get 1,800 output tokens instead of 1,650.
+- **Long visits.** Transcripts over 3,400 characters (about 4 to 5 minutes of talk) are condensed in passes first. The visit evidence pass is told to keep medication names, doses, frequencies, vitals, lab values and deadline wording verbatim, but detail can still be lost on long visits.
+- **Dates.** The model keeps the spoken timeframe at the end of each task; Fieldnotes adds `➕` (recording date) and `📅`. The shared To-do and Meeting Notes rules apply first (today, tonight, tomorrow, the day after tomorrow, bare weekday including the recording day, “next <weekday>” in the following calendar week). Visit notes also resolve “in/within N days, weeks or months” (a couple = 2, a few = 3), business days, “end of the month”, “end of next month” and “before your next visit” (the day before a `next-appointment` date). “Right away”, “as soon as possible”, “ASAP”, “immediately”, “today” and “tonight” add `⏫` and fall due on the recording date. Tasks without a resolvable date get `#needs-date`; “soon”, “at some point”, “next week”, ranges such as “2-3 months” get `#verify-date` and a line under Open Questions. Unknown recording dates leave the wording unresolved.
+- **Action items** are rebuilt as `- [ ] Task #owner/<patient|caregiver|provider|staff|unresolved> [#needs-date] [#verify-date] [⏫] ➕ YYYY-MM-DD [📅 YYYY-MM-DD]`, grouped under Patient, Caregiver, Provider / Office and Unassigned; empty groups are omitted.
+- **Export .md** keeps the note as saved, named `Visit Summary - <Provider> - <date>.md`.
+
 # Fieldnotes signing key change (2026-12-01)
 
 Starting with the cloud build of 2.2.9, Fieldnotes is signed with a new key managed in the Claude project workspace. The 2.0.1 to 2.2.9 key (`e226a4be…`) is retired.

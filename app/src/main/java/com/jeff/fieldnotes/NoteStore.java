@@ -23,6 +23,7 @@ import java.util.UUID;
 final class NoteStore {
     static final String MEETING_PROMPT = "Meeting Notes.md";
     static final String TODO_PROMPT = "To-do Voice Memo.md";
+    static final String VISIT_PROMPT = "Doctor Visit Notes.md";
     private final File root;
     private final Context context;
 
@@ -70,6 +71,7 @@ final class NoteStore {
         File folder = makeDirectory(new File(root, "prompts"));
         seedPrompt(folder, MEETING_PROMPT, "meeting-notes-prompt.md", ".seeded");
         seedPrompt(folder, TODO_PROMPT, "todo-voice-memo-prompt.md", ".todo-seeded");
+        seedPrompt(folder, VISIT_PROMPT, "doctor-visit-notes-prompt.md", ".visit-seeded");
         return folder;
     }
 

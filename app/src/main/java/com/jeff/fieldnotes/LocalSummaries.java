@@ -42,10 +42,22 @@ final class LocalSummaries {
 
     private LocalSummaries() {}
 
+    static String visitMetadata(LocalDate recordingDate, LocalDate entryDate, Transcript transcript) {
+        String metadata = "TRANSCRIPT_DATE: " + (recordingDate != null ? recordingDate
+            : entryDate + " (date the recording was added; the visit date is unknown)");
+        if (!transcript.names.isEmpty()) {
+            metadata += "\nKNOWN_PARTICIPANTS (names set in Fieldnotes): " + String.join(", ", transcript.names.values());
+        }
+        return metadata;
+    }
+
     static synchronized boolean start(Context context, File recording, Transcript transcript, String prompt,
-                                      String sourceFilename, boolean meetingNotes, boolean todoMemo) {
+                                      String sourceFilename, SummaryKind kind) {
         if (current != null) return false;
         Context app = context.getApplicationContext();
+        boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
+        boolean todoMemo = kind == SummaryKind.TODO_MEMO;
+        boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
         Job job = new Job(recording);
         current = job;
         new Thread(() -> {
@@ -55,16 +67,19 @@ final class LocalSummaries {
                 String metadata = "Creation date: " + date + (sourceStem.isBlank() ? ""
                     : "\nSource transcript filename stem: " + sourceStem);
                 LocalDate recordingDate = null;
-                if (todoMemo || meetingNotes) {
+                LocalDate entryDate = date;
+                if (kind != SummaryKind.CUSTOM) {
                     NoteStore.EntryTime entryTime = NoteStore.entryTime(recording);
+                    entryDate = entryTime.date();
                     if (entryTime.originalDateKnown()) recordingDate = entryTime.date();
                 }
                 if (todoMemo) {
                     metadata = recordingDate == null ? "The original local recording date is unknown."
                         : "Original local recording date: " + recordingDate;
                 }
+                if (visitNotes) metadata = visitMetadata(recordingDate, entryDate, transcript);
                 String text = PromptSummarizer.generate(LocalSummaryModel.file(app), app.getCacheDir(),
-                    prompt, transcript.asText(false), metadata, meetingNotes, todoMemo, job::update, () -> job.cancelled);
+                    prompt, transcript.asText(false), metadata, kind, job::update, () -> job.cancelled);
                 job.update(todoMemo ? "Formatting the checklist…" : "Formatting the summary…");
                 String document;
                 String success = "Summary saved.";
@@ -77,6 +92,8 @@ final class LocalSummaries {
                         document = TaskMarkdown.savedChecklist(draft);
                         success = "Checklist text saved for review. Use Edit to format the tasks.";
                     }
+                } else if (visitNotes) {
+                    document = VisitNotesMarkdown.normalize(text, recordingDate, entryDate);
                 } else {
                     document = SummaryMarkdown.normalize(text, date, meetingNotes);
                 }

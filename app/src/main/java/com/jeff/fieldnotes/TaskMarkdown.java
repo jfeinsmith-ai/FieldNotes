@@ -100,6 +100,12 @@ final class TaskMarkdown {
         }
     }
 
+    /** True when the shared resolver recognizes a relative deadline at the end of the task. */
+    static boolean hasRelativeDue(String description) {
+        Matcher relative = RELATIVE_DUE.matcher(description);
+        return relative.find() && !RELATIVE_EXCLUSION.matcher(description.substring(0, relative.start())).find();
+    }
+
     static String dueDateSuffix(String description, LocalDate recordingDate, String explicitDate) {
         Matcher relative = RELATIVE_DUE.matcher(description);
         String date = explicitDate;
@@ -146,17 +152,20 @@ final class TaskMarkdown {
         return text.substring(0, marker).stripTrailing() + "\nDue " + date;
     }
 
+    /** A double-quoted YAML string that also escapes characters YAML does not allow unescaped. */
+    static String yamlString(String value) {
+        Matcher special = YAML_SPECIAL.matcher(JSONObject.quote(value));
+        StringBuffer quoted = new StringBuffer();
+        while (special.find()) {
+            String escaped = String.format(Locale.ROOT, "\\u%04X", (int) special.group().charAt(0));
+            special.appendReplacement(quoted, Matcher.quoteReplacement(escaped));
+        }
+        return special.appendTail(quoted).toString();
+    }
+
     static String forExport(String saved, LocalDate date, String name) {
         String metadata = "recording_date: " + date + "\n";
-        if (!name.isBlank()) {
-            Matcher special = YAML_SPECIAL.matcher(JSONObject.quote(name));
-            StringBuffer title = new StringBuffer();
-            while (special.find()) {
-                String escaped = String.format(Locale.ROOT, "\\u%04X", (int) special.group().charAt(0));
-                special.appendReplacement(title, Matcher.quoteReplacement(escaped));
-            }
-            metadata += "title: " + special.appendTail(title) + "\n";
-        }
+        if (!name.isBlank()) metadata += "title: " + yamlString(name) + "\n";
         return "---\n" + metadata + "---\n\n" + SummaryMarkdown.body(saved).strip() + "\n";
     }
 }
