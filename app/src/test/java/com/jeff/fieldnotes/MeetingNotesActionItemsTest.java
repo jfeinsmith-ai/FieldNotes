@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.time.LocalDate;
@@ -113,10 +112,8 @@ public class MeetingNotesActionItemsTest {
         assertEquals("- [ ] **Jeff:** Finishing the audit." + source(turn), actions(DEC_1));
     }
 
-    // --- Known bugs: these document spec behavior the 2.2.9 code does not meet yet. ---
+    // --- Initials and abbreviations at sentence ends ---
 
-    @Ignore("Known bug: a capital letter before a period, as in \"plan B.\", hides the sentence break, "
-        + "so two commitments merge into one item with the wrong owner and due date.")
     @Test
     public void singleCapitalLetterAtSentenceEndStillSplitsCommitments() {
         int turn = say(1, "I'll go with plan B. We will meet Friday.");
@@ -124,13 +121,31 @@ public class MeetingNotesActionItemsTest {
             + "- [ ] **Unassigned:** Meet Friday. 📅 2026-12-04" + source(turn), actions(DEC_1));
     }
 
-    @Ignore("Known bug: dotted abbreviations such as \"U.S.\" end the sentence early, cutting the "
-        + "commitment short and losing its deadline.")
     @Test
     public void dottedAbbreviationsDoNotCutACommitmentShort() {
         int turn = say(1, "I'll check with the U.S. Embassy tomorrow.");
         assertEquals("- [ ] **Jeff:** Check with the U.S. Embassy tomorrow. 📅 2026-12-02" + source(turn),
             actions(DEC_1));
+    }
+
+    @Test
+    public void titlesStayWithTheirNameEvenBeforeAStarterWord() {
+        int turn = say(1, "I'll call Mr. Will tomorrow.");
+        assertEquals("- [ ] **Jeff:** Call Mr. Will tomorrow. 📅 2026-12-02" + source(turn), actions(DEC_1));
+    }
+
+    @Test
+    public void abbreviationBeforeAStarterWordEndsTheSentence() {
+        int turn = say(1, "I'll call the U.S. office. We will send the forms Friday.");
+        assertEquals("- [ ] **Jeff:** Call the U.S. office." + source(turn) + "\n"
+            + "- [ ] **Unassigned:** Send the forms Friday. 📅 2026-12-04" + source(turn), actions(DEC_1));
+    }
+
+    @Test
+    public void initialFollowedByAContractionStarterEndsTheSentence() {
+        int turn = say(1, "I'll take option A. I'll also book the room tomorrow.");
+        assertEquals("- [ ] **Jeff:** Take option A." + source(turn) + "\n"
+            + "- [ ] **Jeff:** Also book the room tomorrow. 📅 2026-12-02" + source(turn), actions(DEC_1));
     }
 
     // --- questions, negation, non-commitments ---
