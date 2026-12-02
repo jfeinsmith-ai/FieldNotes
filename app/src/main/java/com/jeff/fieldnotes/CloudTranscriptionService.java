@@ -1,9 +1,7 @@
 package com.jeff.fieldnotes;
 
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -27,8 +25,6 @@ public final class CloudTranscriptionService extends Service {
         job = pending;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         try {
-            notifications.createNotificationChannel(new NotificationChannel(CHANNEL,
-                "ElevenLabs transcription", NotificationManager.IMPORTANCE_LOW));
             startForeground(NOTIFICATION, notification("Uploading to ElevenLabs…"),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } catch (RuntimeException error) {
@@ -53,17 +49,7 @@ public final class CloudTranscriptionService extends Service {
     }
 
     private Notification notification(String status) {
-        Intent open = new Intent(this, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent destination = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Fieldnotes")
-            .setContentText(status)
-            .setContentIntent(destination)
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .build();
+        return Notifications.ongoing(this, CHANNEL, "ElevenLabs transcription", "Fieldnotes", status).build();
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {

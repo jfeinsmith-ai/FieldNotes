@@ -60,8 +60,10 @@ public final class MainActivity extends Activity {
     private int summaryPosition;
     private SpeechModels pendingSpeechModel;
     private TextView speechStatus;
-    private static volatile boolean speechModelBusy;
-    private static volatile String speechModelMessage = "";
+    /** Importing or removing an optional transcription model. */
+    private static final BackgroundTask SPEECH_MODEL = new BackgroundTask();
+    /** Importing the on-device summary model. */
+    private static final BackgroundTask SUMMARY_MODEL = new BackgroundTask();
     private boolean sawSpeechModelBusy;
     private String seenSpeechModelMessage = "";
     private File note;
@@ -76,8 +78,6 @@ public final class MainActivity extends Activity {
     private Button transcribeButton;
     private TextView modelStatus;
     private LocalSummaries.Job seenSummary = LocalSummaries.finished;
-    private static volatile boolean installingModel;
-    private static volatile String modelMessage = "";
     private String seenModelMessage = "";
     private boolean sawModelImport;
 
@@ -360,13 +360,15 @@ public final class MainActivity extends Activity {
         }
         wasTranscribing = working;
 
-        if (screen == Screen.SETTINGS && (sawSpeechModelBusy != speechModelBusy
-            || !seenSpeechModelMessage.equals(speechModelMessage))) {
-            boolean changed = sawSpeechModelBusy != speechModelBusy;
-            sawSpeechModelBusy = speechModelBusy;
-            seenSpeechModelMessage = speechModelMessage;
+        boolean speechBusy = SPEECH_MODEL.running();
+        String speechMessage = SPEECH_MODEL.message();
+        if (screen == Screen.SETTINGS && (sawSpeechModelBusy != speechBusy
+            || !seenSpeechModelMessage.equals(speechMessage))) {
+            boolean changed = sawSpeechModelBusy != speechBusy;
+            sawSpeechModelBusy = speechBusy;
+            seenSpeechModelMessage = speechMessage;
             if (changed || speechStatus == null || speechStatus.getParent() == null) showSettings();
-            else speechStatus.setText(speechModelMessage);
+            else speechStatus.setText(speechMessage);
         }
         if (screen == Screen.NOTE && !jobsBusy()) {
             if (transcribeButton != null) transcribeButton.setEnabled(true);
@@ -376,16 +378,16 @@ public final class MainActivity extends Activity {
         LocalSummaries.Job summaryJob = LocalSummaries.current;
         LocalSummaries.Job completed = LocalSummaries.finished;
         if (summaryStatus != null && summaryJob != null) {
-            summaryStatus.setText(note.equals(summaryJob.recording) ? summaryJob.message
+            summaryStatus.setText(note.equals(summaryJob.recording) ? summaryJob.message()
                 : "Another recording is being summarized.");
         }
         if (summaryJob == null && completed != null && seenSummary != completed) {
             seenSummary = completed;
-            if (screen == Screen.HOME && completed.saved) showHome();
+            if (screen == Screen.HOME && completed.saved()) showHome();
             if (screen == Screen.SETTINGS) showSettings();
             if (screen == Screen.NOTE && completed.recording.equals(note)) {
                 showNote(note, scroll.getScrollY());
-                toast(completed.message);
+                toast(completed.message());
             } else if (screen == Screen.NOTE) {
                 if (summaryButton != null) summaryButton.setEnabled(true);
                 if (summaryStatus != null) summaryStatus.setText("Generated on this device.");
@@ -393,6 +395,8 @@ public final class MainActivity extends Activity {
             }
         }
 
+        boolean installingModel = SUMMARY_MODEL.running();
+        String modelMessage = SUMMARY_MODEL.message();
         if (modelStatus != null && (!seenModelMessage.equals(modelMessage) || sawModelImport != installingModel)) {
             sawModelImport = installingModel;
             seenModelMessage = modelMessage;
@@ -517,7 +521,7 @@ public final class MainActivity extends Activity {
                     add(status, button("Cancel", false, Transcription::cancel), 10);
                 } else if (generating) {
                     LocalSummaries.Job job = LocalSummaries.current;
-                    summaryStatus = label(job == null ? "Finishing summary…" : job.message, 16, INK, true);
+                    summaryStatus = label(job == null ? "Finishing summary…" : job.message(), 16, INK, true);
                     add(status, summaryStatus, 0);
                     if (job != null) add(status, button("Cancel", false, job::cancel), 10);
                 } else if (transcript.turns.isEmpty()) {
@@ -722,7 +726,7 @@ public final class MainActivity extends Activity {
     }
 
     private static boolean jobsBusy() {
-        return LocalSummaries.current != null || Transcription.current != null || speechModelBusy;
+        return LocalSummaries.current != null || Transcription.current != null || SPEECH_MODEL.running();
     }
 
     private android.widget.Switch separateSpeakersSwitch() {
@@ -1300,8 +1304,8 @@ public final class MainActivity extends Activity {
 
         add(page, label("On-device model", 24, FOREST, true), 22);
         add(page, label("Choose the model for on-device transcripts.", 15, MUTED, false), 5);
-        speechStatus = label(speechModelMessage, 14, MUTED, false);
-        if (!speechModelMessage.isBlank()) add(page, speechStatus, 10);
+        speechStatus = label(SPEECH_MODEL.message(), 14, MUTED, false);
+        if (!SPEECH_MODEL.message().isBlank()) add(page, speechStatus, 10);
 
         SpeechModels selected = SpeechModels.selected(this);
         for (SpeechModels model : SpeechModels.values()) {
@@ -1311,7 +1315,7 @@ public final class MainActivity extends Activity {
             settingsRadio(modelCard, model.title, model == selected, () -> {
                 model.select(this);
                 showSettings();
-            }).setEnabled(installed && !speechModelBusy);
+            }).setEnabled(installed && !SPEECH_MODEL.running());
 
             String download = model.downloadSize + (model == SpeechModels.SMALL ? " · Built in" : " download");
             add(modelCard, label(download, 15, MUTED, false), 2);
@@ -1453,17 +1457,17 @@ public final class MainActivity extends Activity {
     private void importSpeechModel(SpeechModels model, Uri uri) {
         if (jobsBusy() || model.installed(this)) return;
         android.content.Context app = getApplicationContext();
-        speechModelBusy = true;
-        speechModelMessage = "Checking " + model.title + " ZIP…";
+        if (!SPEECH_MODEL.begin("Checking " + model.title + " ZIP…")) return;
         if (screen == Screen.SETTINGS) showSettings();
         new Thread(() -> {
+            String result = "Could not import the transcription model.";
             try {
-                model.importZip(app, uri, status -> speechModelMessage = status);
-                speechModelMessage = model.title + " ready. You can delete the original ZIP from Downloads.";
+                model.importZip(app, uri, SPEECH_MODEL::update);
+                result = model.title + " ready. You can delete the original ZIP from Downloads.";
             } catch (IOException | RuntimeException e) {
-                speechModelMessage = e.getMessage() == null ? "Could not import the transcription model." : e.getMessage();
+                if (e.getMessage() != null) result = e.getMessage();
             } finally {
-                speechModelBusy = false;
+                SPEECH_MODEL.finish(result);
             }
         }, "speech-model-import").start();
     }
@@ -1474,17 +1478,17 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
                 if (jobsBusy()) return;
                 android.content.Context app = getApplicationContext();
-                speechModelBusy = true;
-                speechModelMessage = "Removing " + model.title + "…";
+                if (!SPEECH_MODEL.begin("Removing " + model.title + "…")) return;
                 showSettings();
                 new Thread(() -> {
+                    String result = "Could not remove the model.";
                     try {
                         model.remove(app);
-                        speechModelMessage = model.title + " removed.";
+                        result = model.title + " removed.";
                     } catch (IOException | RuntimeException e) {
-                        speechModelMessage = "Could not remove the model.";
+                        // The generic message above is shown.
                     } finally {
-                        speechModelBusy = false;
+                        SPEECH_MODEL.finish(result);
                     }
                 }, "speech-model-remove").start();
             }).show();
@@ -1496,10 +1500,11 @@ public final class MainActivity extends Activity {
         add(page, label("Prompts", 32, INK, true), 8);
         boolean installed = LocalSummaryModel.isInstalled(this);
         modelStatus = label(installed ? "On-device Qwen summary model ready."
-            : modelMessage.isBlank() ? "Download and import the 1.6 GB summary model once." : modelMessage,
+            : SUMMARY_MODEL.message().isBlank() ? "Download and import the 1.6 GB summary model once."
+            : SUMMARY_MODEL.message(),
             15, MUTED, false);
         add(page, modelStatus, 8);
-        if (!installed && !installingModel) {
+        if (!installed && !SUMMARY_MODEL.running()) {
             LinearLayout setup = row();
             setup.addView(button("Download model", false, () -> {
                 try {
@@ -1735,19 +1740,19 @@ public final class MainActivity extends Activity {
     }
 
     private void importSummaryModel(Uri uri) {
-        if (installingModel || LocalSummaryModel.isInstalled(this)) return;
+        if (LocalSummaryModel.isInstalled(this)) return;
         android.content.Context app = getApplicationContext();
-        installingModel = true;
-        modelMessage = "Importing and checking the model…";
+        if (!SUMMARY_MODEL.begin("Importing and checking the model…")) return;
         showPrompts();
         new Thread(() -> {
+            String result = "Could not import the summary model.";
             try {
-                LocalSummaryModel.install(app, uri, percent -> modelMessage = "Importing model… " + percent + "%");
-                modelMessage = "On-device summary model ready.";
+                LocalSummaryModel.install(app, uri, percent -> SUMMARY_MODEL.update("Importing model… " + percent + "%"));
+                result = "On-device summary model ready.";
             } catch (IOException | RuntimeException error) {
-                modelMessage = error.getMessage() == null ? "Could not import the summary model." : error.getMessage();
+                if (error.getMessage() != null) result = error.getMessage();
             } finally {
-                installingModel = false;
+                SUMMARY_MODEL.finish(result);
             }
         }, "local-model-import").start();
     }

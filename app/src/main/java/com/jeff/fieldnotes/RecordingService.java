@@ -2,8 +2,6 @@ package com.jeff.fieldnotes;
 
 import android.Manifest;
 import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
@@ -67,18 +65,10 @@ public final class RecordingService extends Service {
     }
 
     private Notification notification() {
-        getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, RecordingService.class)
             .setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Fieldnotes is recording")
-            .setContentText("Tap to return to the recorder.")
-            .setContentIntent(open)
-            .setOngoing(true)
+        return Notifications.ongoing(this, CHANNEL, "Recording", "Fieldnotes is recording",
+                "Tap to return to the recorder.")
             .setUsesChronometer(true)
             .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
             .build();
