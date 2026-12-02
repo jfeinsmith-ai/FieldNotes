@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_recorder_label">Fieldnotes call recorder</string>
+    <string name="call_recorder_description">Experimental. Shows a floating Record button so Fieldnotes can use the microphone during calls, when Android otherwise mutes it. Put the call on speakerphone. This service does not read your screen or other apps.</string>
+</resources>

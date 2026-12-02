@@ -1402,6 +1402,28 @@ public final class MainActivity extends Activity {
                 false), 4);
         }
 
+        add(page, label("Record calls (experiment)", 24, FOREST, true), 22);
+        add(page, label("Android mutes the microphone for other apps during calls. Turning on the Fieldnotes call "
+            + "recorder in Accessibility adds a floating Record button that can keep recording during a call. Put "
+            + "the call on speakerphone. Setup: open App info for Fieldnotes, tap ⋮, choose Allow restricted "
+            + "settings, then turn on Fieldnotes call recorder below. It doesn't read your screen.", 15, MUTED,
+            false), 5);
+        add(page, button("Open Accessibility settings", false, () -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (RuntimeException e) {
+                toast("Could not open Accessibility settings.");
+            }
+        }), 10);
+        add(page, button("Open App info", false, () -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null)));
+            } catch (RuntimeException e) {
+                toast("Could not open App info.");
+            }
+        }), 8);
+
         add(page, label("On-device model", 24, FOREST, true), 22);
         add(page, label("Choose the model for on-device transcripts.", 15, MUTED, false), 5);
         speechStatus = label(SPEECH_MODEL.message(), 14, MUTED, false);
