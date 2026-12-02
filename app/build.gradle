@@ -10,7 +10,8 @@ android {
         applicationId 'com.jeff.fieldnotes'
         minSdk 33
         targetSdk 35
-        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        // Phone builds can drop the emulator ABI to shrink the APK: ./gradlew -PfieldnotesAbis=arm64-v8a assembleDebug
+        ndk { abiFilters(*((project.findProperty('fieldnotesAbis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
         versionCode 19
         versionName '2.3.2'
     }
