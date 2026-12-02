@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -26,7 +25,7 @@ import java.util.function.Consumer;
 final class ElevenLabsTranscription {
     static final String TITLE = "ElevenLabs · Scribe v3";
     private static final String ENDPOINT = "https://api.elevenlabs.io/v1/speech-to-text";
-    private volatile HttpURLConnection connection;
+    private volatile HttpsPost connection;
     private volatile boolean cancelled;
 
     static List<String> parseKeyterms(String input) throws IOException {
@@ -46,10 +45,9 @@ final class ElevenLabsTranscription {
     }
 
     synchronized void cancel() {
-        if (cancelled) return;
         cancelled = true;
-        HttpURLConnection active = connection;
-        if (active != null) new Thread(active::disconnect, "elevenlabs-disconnect").start();
+        HttpsPost active = connection;
+        if (active != null) active.cancel();
     }
 
     private void checkCancelled() {
@@ -60,29 +58,22 @@ final class ElevenLabsTranscription {
             throws IOException {
         long size = audio.length();
         if (size - Wave.HEADER_BYTES < Wave.SAMPLE_RATE / 5) {
-            throw new Rejected("ElevenLabs needs at least 0.1 seconds of audio.");
+            throw new UserError("ElevenLabs needs at least 0.1 seconds of audio.");
         }
-        if (size >= 5_000_000_000L) throw new Rejected("The recording exceeds the ElevenLabs upload limit.");
-        return request((HttpURLConnection) new URL(ENDPOINT).openConnection(), audio, size, key, speakers, terms, status);
-    }
-
-    Transcript request(HttpURLConnection http, File audio, long size, String key, boolean speakers, List<String> terms,
-                       Consumer<String> status) throws IOException {
+        if (size >= 5_000_000_000L) throw new UserError("The recording exceeds the ElevenLabs upload limit.");
         String boundary = "Fieldnotes-" + UUID.randomUUID();
         byte[] prefix = multipartPrefix(boundary, speakers, terms);
         byte[] suffix = bytes("\r\n--" + boundary + "--\r\n");
-        connection = http;
-        try {
+        HttpsPost post = HttpsPost.open(ENDPOINT, 30 * 60_000, prefix.length + size + suffix.length);
+        synchronized (this) {
             checkCancelled();
-            http.setInstanceFollowRedirects(false);
-            http.setConnectTimeout(20_000);
-            http.setReadTimeout(30 * 60_000);
-            http.setRequestMethod("POST");
-            http.setDoOutput(true);
+            connection = post;
+        }
+        HttpURLConnection http = post.connection();
+        try {
             http.setRequestProperty("xi-api-key", key);
             http.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
             http.setRequestProperty("Accept", "application/json");
-            http.setFixedLengthStreamingMode(prefix.length + size + suffix.length);
             try (OutputStream output = http.getOutputStream(); FileInputStream input = new FileInputStream(audio)) {
                 output.write(prefix);
                 byte[] buffer = new byte[64 * 1024];
@@ -104,7 +95,8 @@ final class ElevenLabsTranscription {
             checkCancelled();
             status.accept("Transcribing on ElevenLabs…");
             int response = http.getResponseCode();
-            if (response != 200) throw rejection(response, errorStatus(http));
+            // Only the short status code is kept from an error body; the body is never logged or shown.
+            if (response != 200) throw rejection(response, errorStatus(post.errorBody(8192)));
             try (JsonReader json = new JsonReader(new InputStreamReader(http.getInputStream(), StandardCharsets.UTF_8))) {
                 return readTranscript(json, speakers);
             }
@@ -135,17 +127,11 @@ final class ElevenLabsTranscription {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
-    static class Rejected extends IOException {
-        Rejected(String message) {
-            super(message);
-        }
-    }
-
     /**
      * A usage, quota or rate limit on the ElevenLabs account. Fieldnotes falls back to on-device transcription
      * and tells the user why.
      */
-    static final class UsageLimit extends Rejected {
+    static final class UsageLimit extends UserError {
         final String reason;
 
         UsageLimit(String reason) {
@@ -164,16 +150,6 @@ final class ElevenLabsTranscription {
         return status.find() ? status.group(1).toLowerCase(java.util.Locale.ROOT) : "";
     }
 
-    private static String errorStatus(HttpURLConnection http) {
-        try (java.io.InputStream error = http.getErrorStream()) {
-            if (error == null) return "";
-            // Only the short status code is kept; the body is never logged or shown.
-            return errorStatus(new String(error.readNBytes(8192), StandardCharsets.UTF_8));
-        } catch (IOException | RuntimeException ignored) {
-            return "";
-        }
-    }
-
     /** True for credit, quota, token and rate limits; false for a bad key, bad audio or a server error. */
     static boolean isUsageLimit(int http, String status) {
         if (http == 402 || http == 429) return true;
@@ -181,23 +157,26 @@ final class ElevenLabsTranscription {
             || status.contains("concurrent") || status.contains("payment_required");
     }
 
-    static Rejected rejection(int http, String status) {
+    static UserError rejection(int http, String status) {
         if (isUsageLimit(http, status)) {
             return new UsageLimit(status.isEmpty() ? "HTTP " + http : status.replace('_', ' ') + ", HTTP " + http);
         }
-        return new Rejected(errorMessage(http));
+        return new UserError(errorMessage(http));
     }
 
+    /** ElevenLabs wording where it adds something; otherwise the shared cloud-service wording. */
     private static String errorMessage(int status) {
         switch (status) {
-            case 401: return "ElevenLabs rejected the API key. Check Settings.";
             case 402: return "Check your ElevenLabs plan and available credits.";
             case 403: return "Check that your ElevenLabs key has Speech to Text access and available credits.";
+            case 404: return "ElevenLabs could not find the speech-to-text service. Update Fieldnotes or try again later.";
             case 413: return "ElevenLabs rejected the recording size.";
             case 422:
             case 400: return "ElevenLabs could not process this recording or its keywords.";
-            case 429: return "ElevenLabs is busy or your account reached its limit. Try again later.";
-            default: return "ElevenLabs returned HTTP " + status + ". Check usage before retrying.";
+            default:
+                String message = HttpsPost.errorMessage("ElevenLabs", status);
+                return status >= 500 || message.endsWith("(" + status + ").")
+                    ? message + " Check usage before retrying." : message;
         }
     }
 

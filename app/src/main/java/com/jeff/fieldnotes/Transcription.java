@@ -99,7 +99,7 @@ final class Transcription {
             String limit = null;
             try {
                 checkCancelled();
-                String key = ElevenLabsKey.read(context);
+                String key = KeyVault.ELEVENLABS.read(context);
                 Transcript transcript = request.transcribe(NoteStore.audio(recording), key, separateSpeakers, terms, update -> {
                     if (!cancelled()) {
                         message = update;
@@ -118,7 +118,7 @@ final class Transcription {
                 }
             } catch (ElevenLabsTranscription.UsageLimit error) {
                 limit = error.reason;
-            } catch (ElevenLabsTranscription.Rejected error) {
+            } catch (UserError error) {
                 status = error.getMessage();
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 // Never log response bodies, transcripts, keyterms or request headers.

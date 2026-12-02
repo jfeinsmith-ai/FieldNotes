@@ -62,9 +62,9 @@ public class TranscriptionEngineTest {
         assertFalse(ElevenLabsTranscription.isUsageLimit(401, "invalid_api_key"));
         assertFalse(ElevenLabsTranscription.isUsageLimit(400, ""));
         assertFalse(ElevenLabsTranscription.isUsageLimit(500, ""));
-        ElevenLabsTranscription.Rejected badKey = ElevenLabsTranscription.rejection(401, "invalid_api_key");
+        UserError badKey = ElevenLabsTranscription.rejection(401, "invalid_api_key");
         assertFalse(badKey instanceof ElevenLabsTranscription.UsageLimit);
-        assertEquals("ElevenLabs rejected the API key. Check Settings.", badKey.getMessage());
+        assertEquals("ElevenLabs did not accept the API key. Replace it in Settings.", badKey.getMessage());
     }
 
     @Test

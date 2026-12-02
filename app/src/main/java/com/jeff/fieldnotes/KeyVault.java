@@ -21,6 +21,8 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 final class KeyVault {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
+    /** The ElevenLabs key. Its alias and file name are unchanged, so keys saved by earlier versions still work. */
+    static final KeyVault ELEVENLABS = new KeyVault("fieldnotes-elevenlabs", "elevenlabs-key.enc", "ElevenLabs");
     final String alias;
     final String filename;
     final String service;
@@ -57,13 +59,13 @@ final class KeyVault {
 
     String read(Context context) throws IOException {
         String[] stored = NoteStore.read(file(context)).split("\n", -1);
-        if (stored.length != 2) throw new ElevenLabsTranscription.Rejected("Add your " + service + " API key in Settings.");
+        if (stored.length != 2) throw new UserError("Add your " + service + " API key in Settings.");
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, secret(false), new GCMParameterSpec(128, Base64.decode(stored[0], Base64.NO_WRAP)));
             return new String(cipher.doFinal(Base64.decode(stored[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException error) {
-            throw new ElevenLabsTranscription.Rejected("Could not unlock the " + service + " key. Enter it again in Settings.");
+            throw new UserError("Could not unlock the " + service + " key. Enter it again in Settings.");
         }
     }
 
