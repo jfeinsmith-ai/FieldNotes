@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_MODEL = 33;
     private static final int IMPORT_SPEECH = 34;
     private static final int IMPORT_WAV = 35;
+    private static final int PHONE_AUDIO_CONSENT = 36;
     private static final int TURNS_PER_PAGE = 50;
 
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
@@ -72,6 +73,11 @@ public final class MainActivity extends Activity {
     private TextView recordTime;
     private TextView recordStatus;
     private Button recordButton;
+    private Button phoneAudioButton;
+    /** The source the next recording will use, kept while Android asks for permissions and capture approval. */
+    private RecordingSource pendingSource = RecordingSource.MICROPHONE;
+    private boolean silenceWarned;
+    private boolean micSilenceWarned;
     private TextView jobStatus;
     private TextView summaryStatus;
     private Button summaryButton;
@@ -114,6 +120,7 @@ public final class MainActivity extends Activity {
             String recording = state.getString("note");
             if (recording != null) note = new File(recording);
             summaryPosition = state.getInt("summaryPosition");
+            pendingSource = RecordingSource.parse(state.getString("pendingSource"));
             String destination = state.getString("screen");
             if (Screen.SETTINGS.name().equals(destination)) {
                 showSettings();
@@ -138,6 +145,7 @@ public final class MainActivity extends Activity {
         if (pendingSpeechModel != null) out.putString("pendingSpeechModel", pendingSpeechModel.name());
         if (note != null) out.putString("note", note.getAbsolutePath());
         out.putString("screen", screen.name());
+        out.putString("pendingSource", pendingSource.name());
         out.putInt("summaryPosition", screen == Screen.NOTE ? scroll.getScrollY() : summaryPosition);
     }
 
@@ -167,6 +175,7 @@ public final class MainActivity extends Activity {
         recordTime = null;
         recordStatus = null;
         recordButton = null;
+        phoneAudioButton = null;
         jobStatus = null;
         summaryStatus = null;
         summaryButton = null;
@@ -229,6 +238,8 @@ public final class MainActivity extends Activity {
         add(recorder, recordStatus, 6);
         recordButton = button("Start recording", false, this::pressRecord);
         add(recorder, recordButton, 17);
+        phoneAudioButton = button("Record phone audio", false, this::choosePhoneAudio);
+        add(recorder, phoneAudioButton, 8);
 
         LinearLayout recordingsHeader = row();
         recordingsHeader.addView(label("Recordings", 22, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
@@ -280,10 +291,42 @@ public final class MainActivity extends Activity {
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingSource = RecordingSource.MICROPHONE;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
         } else {
+            pendingSource = RecordingSource.MICROPHONE;
             requestNotificationOrRecord();
         }
+    }
+
+    /** Explains what phone audio recording can and can't hear, then asks Android for capture approval. */
+    private void choosePhoneAudio() {
+        if (RecordingService.running) return;
+        LinearLayout options = card(SURFACE, 0);
+        add(options, label("Records sound playing on this phone from other apps, such as videos, podcasts, music "
+            + "and web pages. Android asks you to approve screen capture each time; only audio is saved.", 15, INK,
+            false), 0);
+        add(options, label("Fieldnotes can't record calls. During a phone call, video call or meeting, including "
+            + "Google Voice, WhatsApp, Zoom, Teams and Meet in their apps or a browser, Android keeps the call "
+            + "audio private and mutes the microphone for every other app, even on speakerphone. Some other apps "
+            + "also block recording.", 15, MUTED, false), 10);
+        android.widget.CheckBox microphone = new android.widget.CheckBox(this);
+        microphone.setText("Also record my microphone");
+        microphone.setTextColor(INK);
+        microphone.setChecked(AppSettings.prefs(this).getBoolean("phone_audio_with_mic", true));
+        add(options, microphone, 12);
+        new AlertDialog.Builder(this).setTitle("Record phone audio").setView(options)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue", (dialog, which) -> {
+                AppSettings.prefs(this).edit().putBoolean("phone_audio_with_mic", microphone.isChecked()).apply();
+                pendingSource = RecordingSource.forPhoneAudio(microphone.isChecked());
+                // Capturing other apps' audio also needs the microphone permission, even without the mic.
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
+                } else {
+                    requestNotificationOrRecord();
+                }
+            }).show();
     }
 
     private void requestNotificationOrRecord() {
@@ -297,16 +340,42 @@ public final class MainActivity extends Activity {
     }
 
     private void startRecording() {
+        if (pendingSource.phoneAudio()) {
+            requestPhoneAudioApproval();
+            return;
+        }
+        startRecordingService(new Intent(this, RecordingService.class)
+            .putExtra(RecordingService.EXTRA_SOURCE, RecordingSource.MICROPHONE.name()));
+    }
+
+    private void requestPhoneAudioApproval() {
+        android.media.projection.MediaProjectionManager projections =
+            getSystemService(android.media.projection.MediaProjectionManager.class);
+        try {
+            // Android 14+ can offer sharing a single app, which captures no audio; ask for the whole screen.
+            Intent consent = android.os.Build.VERSION.SDK_INT >= 34
+                ? projections.createScreenCaptureIntent(
+                    android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+                : projections.createScreenCaptureIntent();
+            startActivityForResult(consent, PHONE_AUDIO_CONSENT);
+        } catch (RuntimeException e) {
+            toast("Could not ask Android to record phone audio.");
+        }
+    }
+
+    private void startRecordingService(Intent start) {
         try {
             RecordingService.error = null;
             lastError = null;
             startPending = true;
-            startForegroundService(new Intent(this, RecordingService.class));
+            silenceWarned = false;
+            micSilenceWarned = false;
+            startForegroundService(start);
             updateRecorder();
         } catch (RuntimeException e) {
             startPending = false;
             updateRecorder();
-            toast("Could not start the microphone.");
+            toast(pendingSource.phoneAudio() ? "Could not start recording phone audio." : "Could not start the microphone.");
         }
     }
 
@@ -314,7 +383,9 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == MIC_PERMISSION && results.length > 0) {
             if (results[0] == PackageManager.PERMISSION_GRANTED) requestNotificationOrRecord();
-            else toast("Allow microphone access in Android settings to record audio.");
+            else toast(pendingSource.phoneAudio()
+                ? "Recording phone audio needs microphone access. Allow it in Android settings."
+                : "Allow microphone access in Android settings to record audio.");
         }
         if (request == NOTIFICATION_PERMISSION) startRecording();
     }
@@ -323,12 +394,17 @@ public final class MainActivity extends Activity {
         if (recordButton == null) return;
         boolean recording = RecordingService.running;
         long start = RecordingService.startedAt;
+        RecordingSource source = recording ? RecordingService.source : pendingSource;
         recordTime.setText(duration(start == 0 ? 0 : (SystemClock.elapsedRealtime() - start) / 1000));
         recordStatus.setText(stopPending ? "Saving recording…"
-            : startPending || recording && start == 0 ? "Opening microphone…"
-            : recording ? "Recording" : "Ready to record");
+            : startPending || recording && start == 0 ? source.starting
+            : recording && RecordingService.microphoneSilenced ? source.status + " · microphone muted by Android"
+            : recording && RecordingService.phoneAudioSilent ? source.status + " · no phone audio heard"
+            : recording ? source.status : "Ready to record");
         recordButton.setText(recording ? "Stop recording" : "Start recording");
         recordButton.setEnabled(!startPending && !stopPending);
+        phoneAudioButton.setVisibility(recording || startPending ? View.GONE : View.VISIBLE);
+        phoneAudioButton.setEnabled(!stopPending);
     }
 
     private void refreshStatus() {
@@ -338,6 +414,28 @@ public final class MainActivity extends Activity {
         if (RecordingService.error != null && !RecordingService.error.equals(lastError)) {
             lastError = RecordingService.error;
             toast(lastError);
+        }
+        if (recording && RecordingService.phoneAudioSilent && !silenceWarned) {
+            silenceWarned = true;
+            new AlertDialog.Builder(this).setTitle("No phone audio yet")
+                .setMessage("Fieldnotes hasn't heard any sound from other apps for 10 seconds. If you're on a call "
+                    + "or in a meeting, Android keeps that audio private, so it records as silence"
+                    + ". Android also mutes the microphone for other apps during calls, so Fieldnotes can't record them.")
+                .setPositiveButton("Keep recording", null)
+                .setNegativeButton("Stop recording", (dialog, which) -> {
+                    if (RecordingService.running) pressRecord();
+                }).show();
+        }
+        if (recording && RecordingService.microphoneSilenced && !micSilenceWarned) {
+            micSilenceWarned = true;
+            new AlertDialog.Builder(this).setTitle("Microphone muted by Android")
+                .setMessage("Android has muted Fieldnotes' microphone, usually because a call or another recording "
+                    + "app is using it. During a call, only the calling app can hear the microphone, even on "
+                    + "speakerphone. This recording will be silent until the call or other app stops.")
+                .setPositiveButton("Keep recording", null)
+                .setNegativeButton("Stop recording", (dialog, which) -> {
+                    if (RecordingService.running) pressRecord();
+                }).show();
         }
         if (screen == Screen.HOME && !recording && (wasRecording || lastRecordingSeen != RecordingService.lastSaved)) {
             showHome();
@@ -1691,6 +1789,16 @@ public final class MainActivity extends Activity {
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == IMPORT_PROMPT && uri != null) importPrompt(uri);
         if (request == IMPORT_WAV && uri != null) importWave(uri);
+        if (request == PHONE_AUDIO_CONSENT) {
+            if (result == RESULT_OK && data != null) {
+                startRecordingService(new Intent(this, RecordingService.class)
+                    .putExtra(RecordingService.EXTRA_SOURCE, pendingSource.name())
+                    .putExtra(RecordingService.EXTRA_PROJECTION_RESULT, result)
+                    .putExtra(RecordingService.EXTRA_PROJECTION_DATA, data));
+            } else {
+                toast("Phone audio recording canceled.");
+            }
+        }
         if (request == IMPORT_MODEL && uri != null) importSummaryModel(uri);
         if (request == IMPORT_SPEECH) {
             if (uri != null && pendingSpeechModel != null) importSpeechModel(pendingSpeechModel, uri);
