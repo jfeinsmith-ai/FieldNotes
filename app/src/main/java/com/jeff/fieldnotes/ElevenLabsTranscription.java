@@ -169,6 +169,7 @@ final class ElevenLabsTranscription {
         switch (status) {
             case 402: return "Check your ElevenLabs plan and available credits.";
             case 403: return "Check that your ElevenLabs key has Speech to Text access and available credits.";
+            case 404: return "ElevenLabs could not find the speech-to-text service. Update Fieldnotes or try again later.";
             case 413: return "ElevenLabs rejected the recording size.";
             case 422:
             case 400: return "ElevenLabs could not process this recording or its keywords.";

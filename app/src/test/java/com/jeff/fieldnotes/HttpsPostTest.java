@@ -102,6 +102,7 @@ public class HttpsPostTest {
             ElevenLabsTranscription.rejection(503, "").getMessage());
         assertEquals("ElevenLabs could not process this recording or its keywords.",
             ElevenLabsTranscription.rejection(422, "").getMessage());
+        assertFalse(ElevenLabsTranscription.rejection(404, "").getMessage().contains("model name"));
         assertTrue(ElevenLabsTranscription.rejection(402, "") instanceof ElevenLabsTranscription.UsageLimit);
     }
 }
