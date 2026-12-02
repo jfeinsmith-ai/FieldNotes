@@ -259,7 +259,10 @@ final class VisitNotesMarkdown {
         }
         String description = TAG.matcher(fields.description).replaceAll("").replaceAll("\\h+", " ").strip()
             .replaceAll("\\h+([.,;!?])$", "$1");
-        if (description.isEmpty()) return null;
+        // Placeholder rows such as "None" or "N/A" for an empty owner group are not tasks.
+        if (description.isEmpty() || description.matches("(?i)(?:none|n/?a|no (?:action items|tasks)|-+)[.!]?")) {
+            return null;
+        }
         TaskDates.Result dates = TaskDates.resolve(
             new TaskDates.Fields(description, fields.explicitDue, fields.urgent, fields.verify), recordingDate, nextVisit);
         StringBuilder line = new StringBuilder(description).append(" #owner/").append(owner);

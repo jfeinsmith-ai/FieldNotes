@@ -1,0 +1,112 @@
+Imported Dec 1, 2026 at 10:03 PM EST
+
+[00:00] Doctor: And what brings you to the emergency department today?
+[00:03] Patient: Low back pain.
+[00:05] Doctor: Okay. And where exactly is, uh, is the back pain?
+[00:11] Patient: So the, the, the pain's just right in, in the, in the lower back.
+[00:16] Doctor: Just in the lower back? Okay. And when, when did this pain, uh, start?
+[00:21] Patient: It started yesterday. I was unloading groceries from my pickup truck, uh, when it, uh, suddenly started.
+[00:30] Doctor: Okay. So-- And did you kind of make any kind of movements, or did you pick up something really heavy?
+[00:38] Patient: I'm not sure. I just, uh, noticed the pain after, um, after that.
+[00:45] Doctor: Okay. And what kind of pain are you experiencing? Is it like a dull, cramping pain, or is it more like a sharp or stabbing pain?
+[00:56] Patient: It feels like it's stabbing just right in my lower back.
+[01:00] Doctor: Okay.
+[01:01] Doctor: And, um, on a scale of one to 10, uh, uh, one being like the least pain that you felt in your life, 10 being the worst, how much would you rate this pain?
+[01:13] Patient: If I'm sitting, uh, completely still like, like I am right now, it's just a, a two out of 10.
+[01:21] Doctor: Okay.
+[01:23] Doctor: Um, and when does it get worse?
+[01:25] Patient: Uh, anytime I, I, I move or, uh, bend my back or, uh, even cough, it, it worsens the pain significantly.
+[01:38] Doctor: Okay. And has this pain changed at all since yesterday?
+[01:43] Patient: No, it's been the same awful pain this whole time.
+[01:48] Doctor: Okay. And have, have you ever had this kind of pain before?
+[01:54] Patient: I've had back pain, uh, over the years, but nothing like this before.
+[02:00] Doctor: Okay. And does it-- Does the pain go anywhere, or does it just stay in the lower back?
+[02:09] Patient: I also feel the pain, uh,
+[02:12] Patient: uh, into my right leg.
+[02:14] Doctor: Okay. And is it the same kind of aching or like stabbing pain that goes into your right leg?
+[02:28] Doctor: Or is it just like an aching pain?
+[02:31] Patient: Uh, it's, it's a, uh, an aching pain.
+[02:36] Doctor: Okay. And do you have any other symptoms besides the pain? Like, are you experiencing any kind of weakness or any kind of, um, any other changes in your health?
+[02:49] Patient: Uh, no. It's, it's just the, uh, the low back pain.
+[02:54] Doctor: Okay. And have you ever, uh, experienced any kind of trauma to your back, like something has hit you or you've fallen down, anything like that?
+[03:04] Patient: No, I can't remember any injuries like that in the past.
+[03:08] Doctor: Okay. Any, uh, fevers or chills or night sweats?
+[03:13] Patient: Um, no fever, uh, no chills, no night sweats.
+[03:17] Doctor: Okay. Any, uh, symptoms of feeling really tired, fatigued, anything like that?
+[03:25] Patient: Uh, no. Uh, been, been okay recently.
+[03:28] Doctor: Okay. Any changes to your skin at all?
+[03:33] Patient: Um, uh, no.
+[03:34] Doctor: Any rashes? No?
+[03:37] Doctor: Okay. Any pain in your joints at all?
+[03:41] Patient: Uh, just the back pain.
+[03:43] Doctor: Okay.
+[03:44] Doctor: Uh, any new coughs or any, um, symptoms in runny nose or anything like that?
+[03:50] Patient: Uh, n-no.
+[03:53] Doctor: Any changes in your, um, uh, bowel movements at all, like diarrhea, constipation, or anything?
+[04:00] Patient: Nothing like that. It's been regular.
+[04:03] Doctor: Okay. How about, uh, any urinary problems?
+[04:07] Patient: Uh, no, nothing to, to report there.
+[04:11] Doctor: Okay. And how has your appetite been?
+[04:14] Patient: Uh, appetite's been normal.
+[04:17] Doctor: Okay. Any significant weight loss or weight gain recently?
+[04:21] Patient: No, the weight's been about the same.
+[04:24] Doctor: Okay. Any recent infections that you know of?
+[04:28] Patient: No, I've been feeling well otherwise.
+[04:31] Doctor: Okay. Any, uh, tingling sensation or numbness, uh, in your back or lower limbs, in your legs maybe?
+[04:41] Patient: Uh, no numbness or tingling.
+[04:43] Doctor: Okay. Uh, any muscle weakness at all?
+[04:46] Patient: Uh, no muscle weakness.
+[04:49] Doctor: Okay. And have you been, uh, having any, uh, kind of erectile dysfunction?
+[04:55] Patient: Uh, no concerns with, uh, erectile dysfunction.
+[04:59] Doctor: Okay. And any issues with, uh, uh, incontinence, like, uh, having accidents at all at night or during the day?
+[05:09] Patient: Uh, no, I haven't had any problems with, uh, bowel or bladder incontinence.
+[05:14] Doctor: Okay. All right. And in terms of your past, uh, medical history, have you, uh, have you been diagnosed with any conditions like high blood pressure, diabetes?
+[05:24] Patient: Uh, type 2 diabetes.
+[05:27] Doctor: Okay. And do you take any medications for it?
+[05:31] Patient: Uh,
+[05:34] Patient: I,
+[05:35] Patient: um, insulin for diabetes.
+[05:38] Doctor: Okay. And any other medications at all?
+[05:42] Patient: Uh, just been taking Tylenol for the, the back pain.
+[05:47] Doctor: Okay. And has that worked for you at all, or has it not made a difference?
+[05:51] Patient: Uh,
+[05:52] Patient: maybe it's taken the edge off a little bit, but, uh, it hasn't done too much, uh, to, to help the pain.
+[05:59] Doctor: Okay. Any allergies?
+[06:02] Patient: Uh, nope.
+[06:05] Doctor: Okay. Any previous, uh, surgeries?
+[06:08] Patient: Um, I had hemorrhoids removed three years ago.
+[06:12] Doctor: Okay. Um, any hospitalizations before?
+[06:16] Patient: Uh, nope, that was just day surgery.
+[06:19] Doctor: Okay.
+[06:21] Doctor: Any family history of any, um, conditions, uh, or like any cancers?
+[06:27] Patient: Uh, my father had prostate cancer.
+[06:31] Doctor: Okay.
+[06:32] Doctor: And currently right now, uh, do you work?
+[06:36] Patient: Uh, I'm a retired school teacher.
+[06:39] Doctor: Okay. And, uh, where do you live?
+[06:43] Patient: I live alone, um, in a, in a house, um, not too far from here actually.
+[06:50] Doctor: Okay.
+[06:52] Doctor: And, uh,
+[06:53] Doctor: do you, do you drink at all?
+[06:56] Patient: Um, o- occasionally. Uh, maybe I'll have a glass of red wine on the weekend or something like that, but, uh, not too often.
+[07:06] Doctor: Okay. And, uh, do you smoke?
+[07:10] Patient: Uh, I've smoked, um, yeah, I smoke a pack of cigarettes, uh, per day.
+[07:17] Doctor: Okay. And for how long have you smoked, uh, cigarettes for?
+[07:21] Patient: Uh, about 40 years.
+[07:23] Doctor: 40 years? Okay. And, uh, do you use any kind of recreational drugs?
+[07:29] Patient: Uh, uh, never.
+[07:32] Doctor: Okay. And how's your diet like on like a regular basis?
+[07:37] Patient: I feel like it's, uh, pretty normal, mostly home-cooked meals, uh, with some variety of vegetable, vegetables, uh, other meats and, and fish. I would say it's pretty balanced.
+[07:50] Doctor: Okay. All right. I just have a few more questions for you. Um, are you currently sexually active?
+[07:57] Patient: Uh, yes, I am.
+[07:59] Doctor: Okay. And, uh, who are you sexually active with? Any new partners at all?
+[08:05] Patient: Uh, no new partners. Um, just my girlfriend.
+[08:10] Patient: Uh...
+[08:12] Doctor: And, uh, how many... Sorry, go ahead.
+[08:16] Patient: Um, oh, just my, my, um, girlfriend recently.
+[08:21] Doctor: Okay. And, uh, have you, uh, been sexually active with more than one partner in the past, past year?
+[08:28] Patient: Uh, uh, yes, I have. Um, um, two women over the past year.
+[08:35] Doctor: Okay. And, um, uh, do you use any kind of, uh, protection?
+[08:42] Patient: Uh, yes, always use, uh, condoms.
+[08:45] Doctor: Okay.
+[08:47] Doctor: All right. So now I'm just gonna get the patient's vitals.
