@@ -152,7 +152,12 @@ final class NoteStore {
 
         /** Name suggested when exporting the WAV: its local start time, when that is known. */
         String audioExportName() {
-            return AudioExportName.of(instant, zone, originalDateKnown());
+            return audioExportName(null);
+        }
+
+        /** As {@link #audioExportName()}, followed by the recording's name when it has one. */
+        String audioExportName(String title) {
+            return AudioExportName.of(instant, zone, originalDateKnown(), title);
         }
 
         String display() {

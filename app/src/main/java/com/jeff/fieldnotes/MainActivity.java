@@ -1766,7 +1766,8 @@ public final class MainActivity extends Activity {
 
     private static String audioExportName(File recording) {
         try {
-            return NoteStore.entryTime(recording).audioExportName();
+            return NoteStore.entryTime(recording)
+                .audioExportName(NoteStore.read(NoteStore.displayName(recording)));
         } catch (IOException | RuntimeException e) {
             return AudioExportName.UNDATED;
         }

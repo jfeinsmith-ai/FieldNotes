@@ -71,4 +71,44 @@ public class AudioExportNameTest {
         assertEquals("Fieldnotes-audio.wav",
             new NoteStore.EntryTime(START, NEW_YORK, "Imported").audioExportName());
     }
+
+    @Test
+    public void recordingNameGoesAfterTheTime() {
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Dentist visit.wav",
+            AudioExportName.of(START, NEW_YORK, true, "Dentist visit"));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Dentist visit.wav",
+            new NoteStore.EntryTime(START, NEW_YORK, "Recorded").audioExportName("  Dentist visit\n"));
+    }
+
+    @Test
+    public void blankRecordingNameKeepsTheTimeOnlyName() {
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, true, "  "));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, true, null));
+    }
+
+    @Test
+    public void recordingNameLosesCharactersFileSystemsReject() {
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Q3 plan A B what.wav",
+            AudioExportName.of(START, NEW_YORK, true, "Q3: plan A/B \"what?\"..."));
+    }
+
+    @Test
+    public void longRecordingNameIsCut() {
+        String name = AudioExportName.of(START, NEW_YORK, true, "x".repeat(200));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 ".length() + 80 + ".wav".length(), name.length());
+    }
+
+    @Test
+    public void undatedRecordingLeavesTheNameOut() {
+        assertEquals("Fieldnotes-audio.wav",
+            new NoteStore.EntryTime(START, NEW_YORK, "Imported").audioExportName("2025-01-01 checkup"));
+    }
+
+    @Test
+    public void thePipelineStillReadsTheTimeWithANameAfterIt() {
+        Matcher m = PIPELINE.matcher("Fieldnotes-audio 2026-12-02 14-30-05 2025-01-01 checkup");
+        assertTrue(m.find());
+        assertEquals("2026-12-02 14:30:05",
+            m.group(1) + "-" + m.group(2) + "-" + m.group(3) + " " + m.group(4) + ":" + m.group(5) + ":" + m.group(6));
+    }
 }
