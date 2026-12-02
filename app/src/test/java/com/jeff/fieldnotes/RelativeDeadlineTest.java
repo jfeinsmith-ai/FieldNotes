@@ -16,7 +16,7 @@ public class RelativeDeadlineTest {
     private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
 
     private static String due(String task, LocalDate recorded) {
-        return TaskMarkdown.dueDateSuffix(task, recorded, "");
+        return TaskDates.dueDateSuffix(task, recorded, "");
     }
 
     private static String marker(String isoDate) {
@@ -142,22 +142,22 @@ public class RelativeDeadlineTest {
 
     @Test
     public void validExplicitDateIsKeptWhenNoRelativeDeadlineApplies() {
-        assertEquals(marker("2026-12-15"), TaskMarkdown.dueDateSuffix("Renew the passport", DEC_1, "2026-12-15"));
-        assertEquals(marker("2026-12-15"), TaskMarkdown.dueDateSuffix("Renew the passport", null, "2026-12-15"));
+        assertEquals(marker("2026-12-15"), TaskDates.dueDateSuffix("Renew the passport", DEC_1, "2026-12-15"));
+        assertEquals(marker("2026-12-15"), TaskDates.dueDateSuffix("Renew the passport", null, "2026-12-15"));
     }
 
     @Test
     public void relativeDeadlineOverridesTheModelsExplicitDate() {
         assertEquals(marker("2026-12-02"),
-            TaskMarkdown.dueDateSuffix("Call the vet tomorrow", DEC_1, "2026-12-09"));
+            TaskDates.dueDateSuffix("Call the vet tomorrow", DEC_1, "2026-12-09"));
     }
 
     @Test
     public void invalidExplicitDatesAreDropped() {
-        assertEquals("", TaskMarkdown.dueDateSuffix("Pay rent", DEC_1, "2026-02-30"));
-        assertEquals("", TaskMarkdown.dueDateSuffix("Pay rent", DEC_1, "2026-13-01"));
-        assertEquals("", TaskMarkdown.dueDateSuffix("Pay rent", DEC_1, "0000-01-01"));
-        assertEquals("", TaskMarkdown.dueDateSuffix("Pay rent", DEC_1, "Dec 5"));
-        assertEquals("", TaskMarkdown.dueDateSuffix("Pay rent", DEC_1, "2026-12-5"));
+        assertEquals("", TaskDates.dueDateSuffix("Pay rent", DEC_1, "2026-02-30"));
+        assertEquals("", TaskDates.dueDateSuffix("Pay rent", DEC_1, "2026-13-01"));
+        assertEquals("", TaskDates.dueDateSuffix("Pay rent", DEC_1, "0000-01-01"));
+        assertEquals("", TaskDates.dueDateSuffix("Pay rent", DEC_1, "Dec 5"));
+        assertEquals("", TaskDates.dueDateSuffix("Pay rent", DEC_1, "2026-12-5"));
     }
 }

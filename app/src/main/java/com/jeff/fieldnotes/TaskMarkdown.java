@@ -2,10 +2,7 @@ package com.jeff.fieldnotes;
 
 import org.json.JSONObject;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.TemporalAdjusters;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -16,16 +13,8 @@ final class TaskMarkdown {
     private static final String SAVED_HEADER = "---\nfieldnotes_prompt: todo-voice-memo\n---\n";
     private static final String NO_TASKS = "No actionable tasks found.";
     private static final Pattern EMPTY_CHECKLIST = Pattern.compile("(?i)^no actionable tasks found\\.?$");
-    private static final Pattern CHECKBOX = Pattern.compile("^(?:(?:[-*+]|\\d+[.)])\\h+)?\\[([ xX])\\]\\h*(.*)$");
     private static final Pattern BLOCK_START = Pattern.compile(
         "^(?:#{1,6}(?:\\h|$)|>|```|~~~|[-*+](?:\\h|$)|\\d+[.)]\\h|(?:[-*_]\\h*){3,})");
-    private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
-    private static final Pattern RELATIVE_DUE = Pattern.compile(
-        "(?i)\\h+(the day after tomorrow|today|tomorrow|tonight|"
-            + "(next\\h+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
-            + "(?:\\h+(?:morning|afternoon|evening|night))?[.!]?$");
-    private static final Pattern RELATIVE_EXCLUSION = Pattern.compile(
-        "(?i)\\b(?:for|from|about|after|before|until|since|next|this|last|or|and|maybe|possibly)\\h*$");
     private static final Pattern YAML_SPECIAL = Pattern.compile("[\\x7f-\\x9f\\u2028\\u2029\\ufffe\\uffff]");
 
     private TaskMarkdown() {}
@@ -47,7 +36,7 @@ final class TaskMarkdown {
             String content = line.strip();
             boolean noTaskLine = EMPTY_CHECKLIST.matcher(content).matches();
             noTasks |= noTaskLine;
-            Matcher checkbox = CHECKBOX.matcher(content);
+            Matcher checkbox = Markdown.LOOSE_CHECKBOX.matcher(content);
             boolean startsCheckbox = checkbox.matches();
             if (startsCheckbox || content.isEmpty() || noTaskLine || BLOCK_START.matcher(content).find()) {
                 addTask(tasks, description.toString(), recordingDate);
@@ -67,14 +56,7 @@ final class TaskMarkdown {
     }
 
     static String modelBody(String markdown) {
-        String body = markdown.strip();
-        int firstBreak = body.indexOf('\n');
-        if (body.startsWith("```") && firstBreak >= 0) {
-            int lastBreak = body.lastIndexOf('\n');
-            int end = body.substring(lastBreak + 1).equals("```") ? lastBreak : body.length();
-            body = end > firstBreak ? body.substring(firstBreak + 1, end).strip() : "";
-        }
-        return SummaryMarkdown.body(body).strip();
+        return Markdown.body(Markdown.unfence(markdown)).strip();
     }
 
     static final class UnrecognizedChecklist extends IllegalStateException {
@@ -92,49 +74,6 @@ final class TaskMarkdown {
         String key = description.toLowerCase(Locale.ROOT).replaceAll("[.!]+$", "");
         String previous = tasks.putIfAbsent(key, task);
         if (previous != null && dates.due != null && !previous.contains(" 📅 ")) tasks.put(key, task);
-    }
-
-    /** True when the shared resolver recognizes a relative deadline at the end of the task. */
-    static boolean hasRelativeDue(String description) {
-        Matcher relative = RELATIVE_DUE.matcher(description);
-        return relative.find() && !RELATIVE_EXCLUSION.matcher(description.substring(0, relative.start())).find();
-    }
-
-    static String dueDateSuffix(String description, LocalDate recordingDate, String explicitDate) {
-        Matcher relative = RELATIVE_DUE.matcher(description);
-        String date = explicitDate;
-        if (relative.find() && !RELATIVE_EXCLUSION.matcher(description.substring(0, relative.start())).find()) {
-            date = recordingDate == null ? "" : resolveRelativeDue(relative, recordingDate).toString();
-        }
-        return validDate(date) ? " 📅 " + date : "";
-    }
-
-    private static LocalDate resolveRelativeDue(Matcher relative, LocalDate recordingDate) {
-        switch (relative.group(1).toLowerCase(Locale.ROOT)) {
-            case "today":
-            case "tonight":
-                return recordingDate;
-            case "tomorrow":
-                return recordingDate.plusDays(1);
-            case "the day after tomorrow":
-                return recordingDate.plusDays(2);
-            default:
-                DayOfWeek weekday = DayOfWeek.valueOf(relative.group(3).toUpperCase(Locale.ROOT));
-                if (relative.group(2) != null) {
-                    return recordingDate.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
-                        .plusDays(weekday.getValue() - DayOfWeek.MONDAY.getValue());
-                }
-                return recordingDate.with(TemporalAdjusters.nextOrSame(weekday));
-        }
-    }
-
-    private static boolean validDate(String date) {
-        if (!ISO_DATE.matcher(date).matches()) return false;
-        try {
-            return LocalDate.parse(date).getYear() > 0;
-        } catch (DateTimeParseException error) {
-            return false;
-        }
     }
 
     /**
@@ -164,6 +103,6 @@ final class TaskMarkdown {
     static String forExport(String saved, LocalDate date, String name) {
         String metadata = "recording_date: " + date + "\n";
         if (!name.isBlank()) metadata += "title: " + yamlString(name) + "\n";
-        return "---\n" + metadata + "---\n\n" + SummaryMarkdown.body(saved).strip() + "\n";
+        return "---\n" + metadata + "---\n\n" + Markdown.body(saved).strip() + "\n";
     }
 }

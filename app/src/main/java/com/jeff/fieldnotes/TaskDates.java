@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * spoken timeframe into Obsidian Tasks fields, resolved against the original local recording date:
  * {@code [#needs-date] [#verify-date] [⏫] ➕ created [📅 due]}.
  *
- * <p>Order of precedence: the basic relative phrases at the end of a task ({@link TaskMarkdown#dueDateSuffix}),
+ * <p>Order of precedence: the basic relative phrases at the end of a task ({@link #relativeDue}),
  * then amounts ("in two weeks", "within 5 business days"), "end of the month", and "before your next visit";
  * then urgent wording ("right away", "ASAP", "today"), which also adds ⏫; then an explicit calendar date the
  * model wrote. Ambiguous wording ("soon", "next week", "2-3 months") adds #verify-date. A task left without a
@@ -25,6 +25,14 @@ final class TaskDates {
     private static final Pattern PRIORITY = Pattern.compile("\\h*(⏫|🔺|🔼|🔽|⏬)");
     private static final Pattern DATE_TAG = Pattern.compile("(?i)\\h*(?<!\\S)#(needs-date|verify-date)(?![\\p{L}\\p{N}_/-])");
     private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    private static final Pattern RELATIVE_DUE = Pattern.compile(
+        "(?i)\\h+(the day after tomorrow|today|tomorrow|tonight|"
+            + "(next\\h+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+            + "(?:\\h+(?:morning|afternoon|evening|night))?[.!]?$");
+    private static final Pattern RELATIVE_EXCLUSION = Pattern.compile(
+        "(?i)\\b(?:for|from|about|after|before|until|since|next|this|last|or|and|maybe|possibly)\\h*$");
+    /** Amounts above this ("in 5000 days") are not trusted as a deadline and get #verify-date instead. */
+    static final int MAX_AMOUNT = 999;
 
     private static final String AMOUNT = "\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
         + "|(?:a\\h+)?couple(?:\\h+of)?|(?:a\\h+)?few";
@@ -71,8 +79,7 @@ final class TaskDates {
         Matcher tag = DATE_TAG.matcher(text);
         while (tag.find()) verify |= tag.group(1).equalsIgnoreCase("verify-date");
         text = DATE_TAG.matcher(text).replaceAll("");
-        String description = text.replaceAll("\\h+", " ").strip().replaceAll("\\h+([.,;!?])$", "$1");
-        return new Fields(description, explicit, urgent, verify);
+        return new Fields(Markdown.tidy(text), explicit, urgent, verify);
     }
 
     static final class Result {
@@ -108,13 +115,14 @@ final class TaskDates {
         boolean verify = task.verify;
         LocalDate due = null;
         boolean resolved = false;
-        if (TaskMarkdown.hasRelativeDue(description)) {
+        Matcher relative = relativeMatch(description);
+        if (relative != null) {
             resolved = true;
-            String suffix = TaskMarkdown.dueDateSuffix(description, recordingDate, "");
-            if (!suffix.isEmpty()) due = LocalDate.parse(suffix.substring(" 📅 ".length()));
+            due = recordingDate == null ? null : relativeDue(relative, recordingDate);
         } else if (matchesPhrase(description)) {
             resolved = true;
-            due = phraseDue(description, recordingDate, nextVisit);
+            if (amountTooLarge(description)) verify = true;
+            else due = phraseDue(description, recordingDate, nextVisit);
         }
         if (URGENT.matcher(description).find()) {
             urgent = true;
@@ -128,6 +136,55 @@ final class TaskDates {
             due = validDate(task.explicitDue);
         }
         return new Result(due, urgent, verify);
+    }
+
+    /** The relative deadline at the end of a task ("call the vet tomorrow"), or null when there is none. */
+    private static Matcher relativeMatch(String description) {
+        Matcher relative = RELATIVE_DUE.matcher(description);
+        if (!relative.find() || RELATIVE_EXCLUSION.matcher(description.substring(0, relative.start())).find()) {
+            return null;
+        }
+        return relative;
+    }
+
+    static boolean hasRelativeDue(String description) {
+        return relativeMatch(description) != null;
+    }
+
+    /**
+     * " 📅 YYYY-MM-DD" for a relative deadline at the end of a task, resolved against the recording date, else for a
+     * valid explicit date, else empty. A relative deadline with an unknown recording date stays unresolved.
+     */
+    static String dueDateSuffix(String description, LocalDate recordingDate, String explicitDate) {
+        Matcher relative = relativeMatch(description);
+        LocalDate due = relative == null ? validDate(explicitDate)
+            : recordingDate == null ? null : relativeDue(relative, recordingDate);
+        return due == null ? "" : " 📅 " + due;
+    }
+
+    private static LocalDate relativeDue(Matcher relative, LocalDate recordingDate) {
+        switch (relative.group(1).toLowerCase(Locale.ROOT)) {
+            case "today":
+            case "tonight":
+                return recordingDate;
+            case "tomorrow":
+                return recordingDate.plusDays(1);
+            case "the day after tomorrow":
+                return recordingDate.plusDays(2);
+            default:
+                DayOfWeek weekday = DayOfWeek.valueOf(relative.group(3).toUpperCase(Locale.ROOT));
+                if (relative.group(2) != null) {
+                    return recordingDate.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+                        .plusDays(weekday.getValue() - DayOfWeek.MONDAY.getValue());
+                }
+                return recordingDate.with(TemporalAdjusters.nextOrSame(weekday));
+        }
+    }
+
+    private static boolean amountTooLarge(String description) {
+        Matcher amount = IN_AMOUNT.matcher(description);
+        return amount.find() && amount.group(1).matches("\\d+")
+            && (amount.group(1).length() > 4 || Integer.parseInt(amount.group(1)) > MAX_AMOUNT);
     }
 
     private static boolean matchesPhrase(String description) {
@@ -147,7 +204,7 @@ final class TaskDates {
             return base.with(TemporalAdjusters.lastDayOfMonth());
         }
         Matcher amount = IN_AMOUNT.matcher(description);
-        if (amount.find()) {
+        if (amount.find() && !amountTooLarge(description)) {
             int count = count(amount.group(1));
             String unit = amount.group(2).toLowerCase(Locale.ROOT);
             if (unit.startsWith("business")) return plusBusinessDays(recordingDate, count);

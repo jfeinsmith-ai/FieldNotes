@@ -330,9 +330,7 @@ final class Transcription {
         }
 
         private void addTurn(long start, long end, int speaker, String text, boolean overlap, boolean uncertain) {
-            String capitalized = text.substring(0, 1).toUpperCase(Locale.US) + text.substring(1);
-            if (!capitalized.matches("(?s).*[.!?]$")) capitalized += ".";
-            transcript.turns.add(new Transcript.Turn(start, end, speaker, capitalized, overlap, uncertain));
+            transcript.turns.add(new Transcript.Turn(start, end, speaker, Markdown.sentence(text), overlap, uncertain));
         }
     }
 }

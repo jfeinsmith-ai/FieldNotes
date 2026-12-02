@@ -43,8 +43,7 @@ final class TranscriptCommitments {
                     ? transcript.speaker(turn.speaker) : "Unassigned";
                 String task = commitment.group(2).strip();
                 if (task.endsWith("?")) continue;
-                task = task.substring(0, 1).toUpperCase(Locale.ROOT) + task.substring(1);
-                if (!task.matches("(?s).*[.!?]$")) task += ".";
+                task = Markdown.sentence(task);
                 String item = "- [ ] **" + owner + ":** " + task
                     + TaskDates.resolve(TaskDates.strip(task), recordingDate, null).suffix(recordingDate);
                 String source = turn.startMs < 0 ? "" : " <!-- fieldnotes-source:" + transcript.sourceKey(index) + " -->";
