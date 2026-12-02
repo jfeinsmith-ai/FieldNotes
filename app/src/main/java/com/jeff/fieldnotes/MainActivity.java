@@ -578,7 +578,7 @@ public final class MainActivity extends Activity {
                         .setOnMenuItemClickListener(item -> { chooseSpeechModel(recording, transcript); return true; });
                 }
                 menu.getMenu().add("Export audio").setOnMenuItemClickListener(item -> {
-                    export("audio/wav", "Fieldnotes-audio.wav", null, audio);
+                    export("audio/wav", audioExportName(recording), null, audio);
                     return true;
                 });
                 menu.getMenu().add("Source filename").setEnabled(!generating).setOnMenuItemClickListener(item -> {
@@ -1761,6 +1761,15 @@ public final class MainActivity extends Activity {
             }
         } catch (IOException e) {
             toast("Could not read the summary.");
+        }
+    }
+
+    private static String audioExportName(File recording) {
+        try {
+            return NoteStore.entryTime(recording)
+                .audioExportName(NoteStore.read(NoteStore.displayName(recording)));
+        } catch (IOException | RuntimeException e) {
+            return AudioExportName.UNDATED;
         }
     }
 
