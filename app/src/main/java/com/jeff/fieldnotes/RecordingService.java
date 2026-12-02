@@ -1,11 +1,13 @@
 package com.jeff.fieldnotes;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -90,6 +92,9 @@ public final class RecordingService extends Service {
             int buffer = AudioRecord.getMinBufferSize(Wave.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
             if (buffer <= 0) throw new IOException("This microphone cannot record at 16 kHz.");
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                throw new IOException("Could not record audio. Check microphone access.");
+            }
             microphone = new AudioRecord(MediaRecorder.AudioSource.MIC, Wave.SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(buffer, 6400));
             if (microphone.getState() != AudioRecord.STATE_INITIALIZED) {
