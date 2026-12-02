@@ -95,6 +95,28 @@ public class VisitNotesRegressionTest {
         assertTrue(after.contains(VisitNotesMarkdown.NO_ACTIONS));
     }
 
+    private static void report(String label, String note, VisitRecall recall) {
+        System.out.printf("%s: recall %.0f%% (%d of %d), missing %s, contradictions %s%n", label,
+            recall.recall(note) * 100, recall.facts.size() - recall.missing(note).size(), recall.facts.size(),
+            recall.missing(note), recall.contradicted(note));
+    }
+
+    /** Jeff's run of the 2.3.2 test build with a cloud summary engine, saved by the app (2026-12-02). */
+    @Test
+    public void cloudVisitNoteMeetsTheRecallTarget() throws IOException {
+        VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
+        String note = fixture("er-low-back-pain-cloud-visit-notes.md");
+        report("Cloud Doctor Visit Notes", note, recall);
+        assertTrue(recall.missing(note).toString(), recall.recall(note) >= 0.95);
+        assertEquals(List.of(), recall.contradicted(note));
+    }
+
+    @Test
+    public void cloudMeetingNotesAreRecorded() throws IOException {
+        VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
+        report("Cloud Meeting Notes", fixture("er-low-back-pain-cloud-meeting-notes.md"), recall);
+    }
+
     @Ignore("Known bug: on-device visit notes miss facts and contradict the transcript; target is 95% recall")
     @Test
     public void qwenNoteMeetsTheRecallTarget() throws IOException {

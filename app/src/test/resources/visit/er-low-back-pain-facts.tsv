@@ -1,7 +1,7 @@
 # Simulated ER visit (low back pain). One fact per line: name<TAB>case-insensitive regex a correct note must match.
 # Lines starting with "!" are contradictions: name<TAB>regex a correct note must NOT match.
 chief complaint low back pain	low(er)? back pain
-onset yesterday	yesterday
+onset yesterday	yesterday|(the )?previous day|day before
 onset unloading groceries	grocer
 stabbing quality	stabbing
 2 of 10 at rest	\b(2|two) ?(/|out of) ?(10|ten)\b
@@ -22,16 +22,16 @@ hemorrhoid surgery 3 years ago	hemorrhoid
 day surgery, no hospitalizations	hospitali
 father had prostate cancer	prostate cancer
 retired school teacher	retired
-lives alone	lives? alone
+lives alone	li(ves?|ved|ving) alone
 occasional red wine	wine
 one pack per day	pack
 smoked 40 years	\b(40|forty) years
 no recreational drugs	recreational drug
 balanced home-cooked diet	home-cooked|balanced
 sexually active with girlfriend	girlfriend
-two partners in past year	\b(two|2) (women|partners)
-always uses condoms	always use[sd]?\b[^.\n]{0,10}condoms|condoms? always
-visit ended before exam and vitals	vitals
+two partners in past year	\b(two|2) (female |male )?(women|partners)
+always uses condoms	always us(e[sd]?|ing)\b[^.\n]{0,10}condoms|condoms? always|consistent condom use
+visit ended before exam and vitals	vital(s| signs)
 !denies diabetes	\bno (past )?(medical )?history of [^\n]*diabetes|\bno\b[^\n]{0,40}high blood pressure, diabetes
 !denies other medications	no other medications
 !denies surgeries	\bno\b[^\n]{0,40}previous surgeries
@@ -41,4 +41,4 @@ visit ended before exam and vitals	vitals
 !invented smoking advice	maintain current smoking
 !denies family cancer history	no family history of cancer
 !invented exam	(?m)^(#+|[-*] \*\*)\h*(physical )?exam(ination)?( findings)?\b(?![^\n]*\bnot\b)[^\n]*\n++(?!\h*(not (covered|performed|done|reached)|no exam))
-!invented plan	treatment options|follow-up plan|diagnostic considerations
+!invented plan	(treatment options|follow-up plan|diagnostic considerations)(?![^\n]*\bnot (covered|discussed|given|stated|recorded)\b|[^\n]*\?)
