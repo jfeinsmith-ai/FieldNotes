@@ -24,6 +24,7 @@ final class NoteStore {
     static final String MEETING_PROMPT = "Meeting Notes.md";
     static final String TODO_PROMPT = "To-do Voice Memo.md";
     static final String VISIT_PROMPT = "Doctor Visit Notes.md";
+    static final String IMPORTED_RECORDING = "Recorded (imported)";
     private final File root;
     private final Context context;
 
@@ -33,15 +34,26 @@ final class NoteStore {
     }
 
     File newRecording(boolean imported) throws IOException {
-        File recording = makeDirectory(new File(recordings(), System.currentTimeMillis() + "-" + UUID.randomUUID()));
+        return newRecording(imported, null);
+    }
+
+    /** An imported file's original recording time, when its metadata has one, becomes the entry time. */
+    File newRecording(boolean imported, Instant recordedAt) throws IOException {
+        long time = recordedAt == null ? System.currentTimeMillis() : recordedAt.toEpochMilli();
+        File recording = makeDirectory(new File(recordings(), time + "-" + UUID.randomUUID()));
         try {
             write(new File(recording, "entry-time.txt"),
-                (imported ? "Imported" : "Recorded") + "\n" + ZoneId.systemDefault().getId());
+                origin(imported, recordedAt != null) + "\n" + ZoneId.systemDefault().getId());
             return recording;
         } catch (IOException error) {
             recording.delete();
             throw error;
         }
+    }
+
+    static String origin(boolean imported, boolean originalDate) {
+        if (!imported) return "Recorded";
+        return originalDate ? IMPORTED_RECORDING : "Imported";
     }
 
     private File recordings() throws IOException {
@@ -135,7 +147,7 @@ final class NoteStore {
         }
 
         boolean originalDateKnown() {
-            return origin.equals("Recorded");
+            return origin.equals("Recorded") || origin.equals(IMPORTED_RECORDING);
         }
 
         String display() {
@@ -154,6 +166,11 @@ final class NoteStore {
 
     static File transcript(File note) {
         return new File(note, "transcript.txt");
+    }
+
+    /** A visible note about how the transcript was made, such as an ElevenLabs fallback. */
+    static File transcriptionNotice(File note) {
+        return new File(note, "transcription-notice.txt");
     }
 
     static File summary(File note) {

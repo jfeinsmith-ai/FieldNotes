@@ -52,7 +52,14 @@ final class Wave {
     }
 
     private static IOException invalidFieldnotesWave() {
-        return new IOException("Choose a WAV file exported by Fieldnotes.");
+        return new NotFieldnotesWave();
+    }
+
+    /** The file is not a 16 kHz mono 16-bit WAV in Fieldnotes' exact layout, so it must be decoded instead. */
+    static final class NotFieldnotesWave extends IOException {
+        NotFieldnotesWave() {
+            super("Choose a WAV file exported by Fieldnotes.");
+        }
     }
 
     static long seconds(File file) {
