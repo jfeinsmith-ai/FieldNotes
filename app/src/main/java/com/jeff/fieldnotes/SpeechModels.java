@@ -48,7 +48,7 @@ enum SpeechModels {
     }
 
     static SpeechModels selected(Context context) {
-        String name = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PREF, "");
+        String name = AppSettings.prefs(context).getString(PREF, "");
         for (SpeechModels model : values()) {
             if (model.name().equals(name) && model.installed(context)) return model;
         }
@@ -57,7 +57,7 @@ enum SpeechModels {
 
     void select(Context context) {
         if (installed(context)) {
-            context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(PREF, name()).apply();
+            AppSettings.prefs(context).edit().putString(PREF, name()).apply();
         }
     }
 

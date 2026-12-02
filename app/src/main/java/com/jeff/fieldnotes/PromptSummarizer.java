@@ -68,8 +68,6 @@ final class PromptSummarizer {
 
     static String generate(File model, File cache, String prompt, String transcript,
                            String metadata, SummaryKind kind, Consumer<String> status, BooleanSupplier cancelled) {
-        boolean todoMemo = kind == SummaryKind.TODO_MEMO;
-        boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
         Engine.Companion.setNativeMinLogSeverity(LogSeverity.ERROR);
         status.accept("Loading the on-device summary model…");
         EngineConfig engineConfig = new EngineConfig(model.getAbsolutePath(), new Backend.CPU(),
@@ -86,8 +84,7 @@ final class PromptSummarizer {
                     checkCancelled(cancelled);
                     status.accept((pass == 0 ? "Reading transcript part " : "Consolidating evidence ")
                         + (index + 1) + " of " + sections.size() + "…");
-                    extracted.add(complete(engine, todoMemo ? TASK_EVIDENCE_PROMPT
-                        : visitNotes ? VISIT_EVIDENCE_PROMPT : EVIDENCE_PROMPT, sections.get(index), 340));
+                    extracted.add(complete(engine, evidencePrompt(kind), sections.get(index), 340));
                 }
                 evidence = String.join("\n\n", extracted);
             }
@@ -103,30 +100,49 @@ final class PromptSummarizer {
 
     /** The full instructions for the final summary: source rules, the prompt, metadata and the kind's rules. */
     static String systemPrompt(String prompt, String metadata, SummaryKind kind) {
-        boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
-        boolean todoMemo = kind == SummaryKind.TODO_MEMO;
-        boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
-        String system = SOURCE_RULES + "\n\n" + prompt + "\n\n" + metadata
-            + "\nReturn only the finished Markdown. Finish each required section within the output limit.";
-        if (todoMemo) system += "\nStart with ## Tasks. Put each open task on a line beginning with - [ ]. "
-            + "If there are no tasks, write No actionable tasks found. "
-            + "For relative deadlines, follow this rule even if the template above asks you to convert dates. "
-            + "Keep the spoken deadline wording at the end of the task, including time of day "
-            + "if stated. Fieldnotes resolves the date. Use a date marker only for a clear calendar date stated in the memo.";
-        if (meetingNotes) system += "\nUse these top-level sections in this order: ## Executive Summary, "
-            + "## Key Points, ## Main Topics, ## Action Items. Put substantive topic subsections under Main Topics. "
-            + "Keep optional sections outside Main Topics. Leave the Action Items heading empty so the app can "
-            + "fill the checklist from the transcript. Report commitments as future actions. "
-            + "Do not add a condition unless the source states it.";
-        if (visitNotes) system += VISIT_RULES;
-        return system;
+        return SOURCE_RULES + "\n\n" + prompt + "\n\n" + metadata
+            + "\nReturn only the finished Markdown. Finish each required section within the output limit."
+            + kindRules(kind);
+    }
+
+    /** The prompt for condensing a long transcript, per template. */
+    static String evidencePrompt(SummaryKind kind) {
+        switch (kind) {
+            case TODO_MEMO: return TASK_EVIDENCE_PROMPT;
+            case VISIT_NOTES: return VISIT_EVIDENCE_PROMPT;
+            default: return EVIDENCE_PROMPT;
+        }
+    }
+
+    /** The rules each built-in template adds after the user's prompt, so the app's post-processing can work. */
+    static String kindRules(SummaryKind kind) {
+        switch (kind) {
+            case TODO_MEMO:
+                return "\nStart with ## Tasks. Put each open task on a line beginning with - [ ]. "
+                    + "If there are no tasks, write No actionable tasks found. "
+                    + "For relative deadlines, follow this rule even if the template above asks you to convert dates. "
+                    + "Keep the spoken deadline wording at the end of the task, including time of day "
+                    + "if stated. Fieldnotes resolves the date. Use a date marker only for a clear calendar date stated in the memo.";
+            case MEETING_NOTES:
+                return "\nUse these top-level sections in this order: ## Executive Summary, "
+                    + "## Key Points, ## Main Topics, ## Action Items. Put substantive topic subsections under Main Topics. "
+                    + "Keep optional sections outside Main Topics. Leave the Action Items heading empty so the app can "
+                    + "fill the checklist from the transcript. Report commitments as future actions. "
+                    + "Do not add a condition unless the source states it.";
+            case VISIT_NOTES:
+                return VISIT_RULES;
+            default:
+                return "";
+        }
     }
 
     static String sourceType(SummaryKind kind) {
-        return kind == SummaryKind.TODO_MEMO ? "voice memo transcript"
-            : kind == SummaryKind.VISIT_NOTES ? "medical appointment transcript" : "meeting transcript";
+        switch (kind) {
+            case TODO_MEMO: return "voice memo transcript";
+            case VISIT_NOTES: return "medical appointment transcript";
+            default: return "meeting transcript";
+        }
     }
-
     /** Fences the transcript so the model treats it as data. */
     static String sourceMessage(String source) {
         return "BEGIN SOURCE MATERIAL\n" + safeSource(source) + "\nEND SOURCE MATERIAL";

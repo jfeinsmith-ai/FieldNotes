@@ -19,11 +19,11 @@ enum TranscriptionEngine {
     }
 
     static TranscriptionEngine selected(Context context) {
-        return fromPreference(context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PREF, ""));
+        return fromPreference(AppSettings.prefs(context).getString(PREF, ""));
     }
 
     void select(Context context) {
-        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(PREF, name()).apply();
+        AppSettings.prefs(context).edit().putString(PREF, name()).apply();
     }
 
     /** The engine a new transcript actually uses: ElevenLabs needs a saved key, otherwise on-device. */

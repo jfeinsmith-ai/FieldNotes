@@ -31,7 +31,7 @@ enum SummaryEngine {
     }
 
     private static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        return AppSettings.prefs(context);
     }
 
     static SummaryEngine selected(Context context) {

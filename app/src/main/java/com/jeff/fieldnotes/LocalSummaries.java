@@ -55,22 +55,12 @@ final class LocalSummaries {
             boolean todoMemo = kind == SummaryKind.TODO_MEMO;
             boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
             try {
-                LocalDate date = LocalDate.now();
                 String sourceStem = sourceFilename.replaceFirst("(?i)\\.(md|txt)$", "");
-                String metadata = "Creation date: " + date + (sourceStem.isBlank() ? ""
-                    : "\nSource transcript filename stem: " + sourceStem);
-                LocalDate recordingDate = null;
-                LocalDate entryDate = date;
-                if (kind != SummaryKind.CUSTOM) {
-                    NoteStore.EntryTime entryTime = NoteStore.entryTime(recording);
-                    entryDate = entryTime.date();
-                    if (entryTime.originalDateKnown()) recordingDate = entryTime.date();
-                }
-                if (todoMemo) {
-                    metadata = recordingDate == null ? "The original local recording date is unknown."
-                        : "Original local recording date: " + recordingDate;
-                }
-                if (visitNotes) metadata = visitMetadata(recordingDate, entryDate, transcript);
+                // Every template dates its note by the recording, not by when the transcript or summary was made.
+                NoteStore.EntryTime entryTime = NoteStore.entryTime(recording);
+                LocalDate noteDate = entryTime.date();
+                LocalDate recordingDate = entryTime.originalDateKnown() ? noteDate : null;
+                String metadata = metadata(kind, recordingDate, noteDate, sourceStem, transcript);
                 String text = engine.cloud()
                     ? CloudSummarizer.generate(engine, engine.key.read(app), engine.model(app), prompt,
                         transcript.asText(false), metadata, kind, this::update, this::cancelled)
@@ -91,9 +81,9 @@ final class LocalSummaries {
                 } else if (visitNotes) {
                     // The small on-device model fills every section; clear the ones the visit never reached.
                     if (!engine.cloud()) text = VisitChecks.withoutUnsupported(text, transcript.asText(false));
-                    document = VisitNotesMarkdown.normalize(text, recordingDate, entryDate);
+                    document = VisitNotesMarkdown.normalize(text, recordingDate, noteDate);
                 } else {
-                    document = SummaryMarkdown.normalize(text, date, meetingNotes);
+                    document = SummaryMarkdown.normalize(text, noteDate, meetingNotes);
                 }
                 if (meetingNotes) {
                     document = TranscriptCommitments.replaceActionItems(document, transcript, recordingDate);
@@ -129,6 +119,25 @@ final class LocalSummaries {
     }
 
     private LocalSummaries() {}
+
+    /**
+     * The dates and names the model is told. {@code recordingDate} is null when the original recording date is
+     * unknown (an import without a date in its metadata); {@code noteDate} is then the day it was added.
+     */
+    static String metadata(SummaryKind kind, LocalDate recordingDate, LocalDate noteDate, String sourceStem,
+                           Transcript transcript) {
+        switch (kind) {
+            case TODO_MEMO:
+                return recordingDate == null ? "The original local recording date is unknown."
+                    : "Original local recording date: " + recordingDate;
+            case VISIT_NOTES:
+                return visitMetadata(recordingDate, noteDate, transcript);
+            default:
+                String date = recordingDate != null ? "Recording date: " + recordingDate
+                    : "Recording date: unknown (added to Fieldnotes on " + noteDate + ")";
+                return date + (sourceStem.isBlank() ? "" : "\nSource transcript filename stem: " + sourceStem);
+        }
+    }
 
     static String visitMetadata(LocalDate recordingDate, LocalDate entryDate, Transcript transcript) {
         String metadata = "TRANSCRIPT_DATE: " + (recordingDate != null ? recordingDate

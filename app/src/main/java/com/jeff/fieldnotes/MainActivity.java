@@ -101,6 +101,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // Recordings, transcripts and visit notes stay out of the Recents thumbnail. Screenshots still work.
+        setRecentsScreenshotEnabled(false);
         getWindow().setDecorFitsSystemWindows(false);
         store = new NoteStore(this);
         if (state != null) {

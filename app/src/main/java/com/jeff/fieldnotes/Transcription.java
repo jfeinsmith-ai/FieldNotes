@@ -185,6 +185,7 @@ final class Transcription {
     /** {@code fallback} is the notice shown when this on-device run replaces ElevenLabs. */
     private static void run(Context context, File recording, SpeechModels choice, boolean preview,
                                       boolean separateSpeakers, String fallback) {
+        boolean produced = false;
         try {
             File audio = NoteStore.audio(recording);
             long total = audio.length() - Wave.HEADER_BYTES;
@@ -229,10 +230,12 @@ final class Transcription {
                     message = "No speech detected.";
                 } else if (preview) {
                     transcript.savePreview(recording);
+                    produced = true;
                     cloudPreviewReady = fallback != null;
                     message = "New transcript ready to review.";
                 } else {
                     transcript.save(recording);
+                    produced = true;
                     message = "Transcript ready.";
                 }
                 if (fallback != null) message = "Transcribed on this phone: ElevenLabs hit a usage limit. " + message;
@@ -243,6 +246,8 @@ final class Transcription {
             Log.e("Fieldnotes", "Offline transcription failed", e);
             message = "Could not finish with " + choice.title + ". Your saved recording is available.";
         } finally {
+            // A notice says how a transcript was made; with no new transcript it would describe nothing.
+            if (!produced) clearNotice(recording);
             completed = recording;
             current = null;
         }
@@ -309,7 +314,7 @@ final class Transcription {
                 }
                 long wordStart = Math.round(from * 1000);
                 long wordEnd = Math.round(to * 1000);
-                if (speech.length() > 0 && (assigned != speaker || wordStart - end > 1100 || wordStart - start > 14000)) {
+                if (speech.length() > 0 && (assigned != speaker || Transcript.breaksTurn(start, end, wordStart))) {
                     addTurn(start, end, speaker, speech.toString(), overlap, uncertain);
                     speech.setLength(0);
                 }

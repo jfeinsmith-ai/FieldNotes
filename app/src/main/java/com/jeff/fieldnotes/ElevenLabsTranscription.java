@@ -269,9 +269,7 @@ final class ElevenLabsTranscription {
             if (!"word".equals(word.type) || word.value.isBlank()) return;
             int assigned = !separateSpeakers || word.speaker.isBlank() ? 0
                 : speakers.computeIfAbsent(word.speaker, key -> speakers.size() + 1);
-            if (content.length() > 0 && (assigned != speaker
-                || (start >= 0 && word.start - start > 14_000)
-                || (end >= 0 && word.start - end > 1_100))) {
+            if (content.length() > 0 && (assigned != speaker || Transcript.breaksTurn(start, end, word.start))) {
                 flush();
             }
             if (content.length() == 0) speaker = assigned;
