@@ -101,7 +101,7 @@ public class VisitNotesRegressionTest {
             recall.missing(note), recall.contradicted(note));
     }
 
-    /** Jeff's run of the 2.3.2 test build with a cloud summary engine, saved by the app (2026-12-02). */
+    /** Jeff's run of the 2.3.2 test build with OpenAI gpt-6.2-astra, saved by the app (2026-12-02). */
     @Test
     public void cloudVisitNoteMeetsTheRecallTarget() throws IOException {
         VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
