@@ -150,6 +150,11 @@ final class NoteStore {
             return origin.equals("Recorded") || origin.equals(IMPORTED_RECORDING);
         }
 
+        /** Name suggested when exporting the WAV: its local start time, when that is known. */
+        String audioExportName() {
+            return AudioExportName.of(instant, zone, originalDateKnown());
+        }
+
         String display() {
             return DateTimeFormatter.ofPattern("MMM d, yyyy 'at' h:mm a", Locale.US).withZone(zone).format(instant);
         }
