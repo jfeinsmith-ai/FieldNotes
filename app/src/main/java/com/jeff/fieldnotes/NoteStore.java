@@ -150,14 +150,17 @@ final class NoteStore {
             return origin.equals("Recorded") || origin.equals(IMPORTED_RECORDING);
         }
 
-        /** Name suggested when exporting the WAV: its local start time, when that is known. */
+        /**
+         * Name suggested when exporting the WAV: its local entry time. That is the start time, or
+         * the import time for an import whose file had no date, the same time the app shows.
+         */
         String audioExportName() {
             return audioExportName(null);
         }
 
         /** As {@link #audioExportName()}, followed by the recording's name when it has one. */
         String audioExportName(String title) {
-            return AudioExportName.of(instant, zone, originalDateKnown(), title);
+            return AudioExportName.of(instant, zone, title);
         }
 
         String display() {

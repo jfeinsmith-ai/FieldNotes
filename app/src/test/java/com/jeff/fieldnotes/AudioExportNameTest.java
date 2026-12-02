@@ -24,26 +24,25 @@ public class AudioExportNameTest {
 
     @Test
     public void recordingIsNamedByItsLocalStartTime() {
-        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, true));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK));
     }
 
     @Test
     public void usesTheZoneTheRecordingWasMadeIn() {
         assertEquals("Fieldnotes-audio 2026-12-02 11-30-05.wav",
-            AudioExportName.of(START, ZoneId.of("America/Los_Angeles"), true));
+            AudioExportName.of(START, ZoneId.of("America/Los_Angeles")));
     }
 
     @Test
     public void earlyMorningKeepsTwoDigitHours() {
         Instant early = LocalDateTime.of(2026, 1, 9, 7, 4, 0).atZone(NEW_YORK).toInstant();
-        assertEquals("Fieldnotes-audio 2026-01-09 07-04-00.wav", AudioExportName.of(early, NEW_YORK, true));
+        assertEquals("Fieldnotes-audio 2026-01-09 07-04-00.wav", AudioExportName.of(early, NEW_YORK));
     }
 
     @Test
     public void unknownStartKeepsTheOldName() {
-        assertEquals("Fieldnotes-audio.wav", AudioExportName.of(START, NEW_YORK, false));
-        assertEquals("Fieldnotes-audio.wav", AudioExportName.of(null, NEW_YORK, true));
-        assertEquals("Fieldnotes-audio.wav", AudioExportName.of(START, null, true));
+        assertEquals("Fieldnotes-audio.wav", AudioExportName.of(null, NEW_YORK));
+        assertEquals("Fieldnotes-audio.wav", AudioExportName.of(START, null));
     }
 
     @Test
@@ -67,41 +66,41 @@ public class AudioExportNameTest {
     }
 
     @Test
-    public void anImportWithoutItsOwnDateIsNotStamped() {
-        assertEquals("Fieldnotes-audio.wav",
+    public void anImportWithoutItsOwnDateIsStampedWithItsEntryTime() {
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav",
             new NoteStore.EntryTime(START, NEW_YORK, "Imported").audioExportName());
     }
 
     @Test
     public void recordingNameGoesAfterTheTime() {
         assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Dentist visit.wav",
-            AudioExportName.of(START, NEW_YORK, true, "Dentist visit"));
+            AudioExportName.of(START, NEW_YORK, "Dentist visit"));
         assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Dentist visit.wav",
             new NoteStore.EntryTime(START, NEW_YORK, "Recorded").audioExportName("  Dentist visit\n"));
     }
 
     @Test
     public void blankRecordingNameKeepsTheTimeOnlyName() {
-        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, true, "  "));
-        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, true, null));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, "  "));
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05.wav", AudioExportName.of(START, NEW_YORK, null));
     }
 
     @Test
     public void recordingNameLosesCharactersFileSystemsReject() {
         assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Q3 plan A B what.wav",
-            AudioExportName.of(START, NEW_YORK, true, "Q3: plan A/B \"what?\"..."));
+            AudioExportName.of(START, NEW_YORK, "Q3: plan A/B \"what?\"..."));
     }
 
     @Test
     public void longRecordingNameIsCut() {
-        String name = AudioExportName.of(START, NEW_YORK, true, "x".repeat(200));
+        String name = AudioExportName.of(START, NEW_YORK, "x".repeat(200));
         assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 ".length() + 80 + ".wav".length(), name.length());
     }
 
     @Test
-    public void undatedRecordingLeavesTheNameOut() {
-        assertEquals("Fieldnotes-audio.wav",
-            new NoteStore.EntryTime(START, NEW_YORK, "Imported").audioExportName("2025-01-01 checkup"));
+    public void anImportWithoutItsOwnDateKeepsItsRecordingName() {
+        assertEquals("Fieldnotes-audio 2026-12-02 14-30-05 Dentist visit.wav",
+            new NoteStore.EntryTime(START, NEW_YORK, "Imported").audioExportName("Dentist visit"));
     }
 
     @Test
