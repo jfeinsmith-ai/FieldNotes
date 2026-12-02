@@ -17,6 +17,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class Transcript {
+    /** A pause longer than this starts a new turn, for every transcription engine. */
+    static final long TURN_PAUSE_MS = 1_100;
+    /** A turn that has run this long starts over at the next word, for every transcription engine. */
+    static final long TURN_MAX_MS = 14_000;
+
+    /** Whether a word starting at {@code wordStart} begins a new turn after one spanning start..end (-1 = unknown). */
+    static boolean breaksTurn(long start, long end, long wordStart) {
+        return (start >= 0 && wordStart - start > TURN_MAX_MS) || (end >= 0 && wordStart - end > TURN_PAUSE_MS);
+    }
+
     private static final Pattern LEGACY_LABEL = Pattern.compile("^(Speaker \\d+|You):\\s*", Pattern.CASE_INSENSITIVE);
     final String id;
     final String model;

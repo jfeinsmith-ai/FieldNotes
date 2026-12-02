@@ -309,7 +309,7 @@ final class Transcription {
                 }
                 long wordStart = Math.round(from * 1000);
                 long wordEnd = Math.round(to * 1000);
-                if (speech.length() > 0 && (assigned != speaker || wordStart - end > 1100 || wordStart - start > 14000)) {
+                if (speech.length() > 0 && (assigned != speaker || Transcript.breaksTurn(start, end, wordStart))) {
                     addTurn(start, end, speaker, speech.toString(), overlap, uncertain);
                     speech.setLength(0);
                 }
