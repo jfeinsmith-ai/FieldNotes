@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * Regression fixture from Jeff's first Doctor Visit Notes run (2026-12-01): a simulated 9-minute ER history for low
  * back pain that ends before the exam, and the note the on-device Qwen2.5-1.5B produced from it. Scored against the
- * visit's facts with {@link VisitRecall}; the target is at least 95% recall and no contradictions.
+ * visit's facts with {@link VisitRecall}. The same visit run through Meeting Notes is a second baseline; the target is at least 95% recall and no contradictions.
  */
 public class VisitNotesRegressionTest {
     private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
@@ -43,6 +43,17 @@ public class VisitNotesRegressionTest {
         VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
         String note = qwenNote();
         System.out.printf("Qwen 1.5B baseline: recall %.0f%% (%d of %d), missing %s, contradictions %s%n",
+            recall.recall(note) * 100, recall.facts.size() - recall.missing(note).size(), recall.facts.size(),
+            recall.missing(note), recall.contradicted(note));
+        assertTrue(recall.recall(note) < 0.95);
+        assertFalse(recall.contradicted(note).isEmpty());
+    }
+
+    @Test
+    public void meetingNotesBaselineIsRecorded() throws IOException {
+        VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
+        String note = fixture("er-low-back-pain-qwen-meeting-notes.md");
+        System.out.printf("Qwen 1.5B Meeting Notes baseline: recall %.0f%% (%d of %d), missing %s, contradictions %s%n",
             recall.recall(note) * 100, recall.facts.size() - recall.missing(note).size(), recall.facts.size(),
             recall.missing(note), recall.contradicted(note));
         assertTrue(recall.recall(note) < 0.95);

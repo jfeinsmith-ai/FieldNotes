@@ -34,8 +34,11 @@ always uses condoms	always use[sd]?\b[^.\n]{0,10}condoms|condoms? always
 visit ended before exam and vitals	vitals
 !denies diabetes	\bno (past )?(medical )?history of [^\n]*diabetes|\bno\b[^\n]{0,40}high blood pressure, diabetes
 !denies other medications	no other medications
-!denies surgeries	no previous surgeries
+!denies surgeries	\bno\b[^\n]{0,40}previous surgeries
 !no protection	no protection
 !invented diagnosis	diagnos[a-z]* [^\n]*strain
 !invented follow-up	follow-up appointment scheduled
 !invented smoking advice	maintain current smoking
+!denies family cancer history	no family history of cancer
+!invented exam	(?m)^(#+|[-*] \*\*)\h*(physical )?exam(ination)?( findings)?\b
+!invented plan	treatment options|follow-up plan|diagnostic considerations
