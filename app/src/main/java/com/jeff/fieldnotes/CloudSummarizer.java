@@ -19,12 +19,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Iterator;
@@ -99,25 +97,19 @@ final class CloudSummarizer {
             for (ContentBlock block : message.content()) block.text().ifPresent(part -> text.append(part.text()));
             return text.toString();
         } catch (UnauthorizedException | PermissionDeniedException error) {
-            throw new ElevenLabsTranscription.Rejected("Anthropic did not accept the API key. Replace it in Settings.");
+            throw new UserError("Anthropic did not accept the API key. Replace it in Settings.");
         } catch (AnthropicServiceException error) {
-            throw new ElevenLabsTranscription.Rejected(serviceMessage("Anthropic", error.statusCode()));
+            throw new UserError(serviceMessage("Anthropic", error.statusCode()));
         } catch (AnthropicIoException error) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
-            throw new ElevenLabsTranscription.Rejected("Could not reach Anthropic. Check the connection and try again.");
+            throw new UserError("Could not reach Anthropic. Check the connection and try again.");
         } finally {
             client.close();
         }
     }
 
     static String serviceMessage(String provider, int status) {
-        if (status == 401 || status == 403) return provider + " did not accept the API key. Replace it in Settings.";
-        if (status == 404) return provider + " does not offer that model to this key. Check the model name in Settings.";
-        if (status == 400) return provider + " rejected the request. Check the model name in Settings.";
-        if (status == 413) return "This transcript is too long for " + provider + ".";
-        if (status == 429) return provider + " is rate limiting this key or the account is out of credit. Try again later.";
-        if (status >= 500) return provider + " is unavailable right now. Try again later.";
-        return provider + " returned an error (" + status + ").";
+        return HttpsPost.errorMessage(provider, status);
     }
 
     static String openAiRequest(String model, String system, String source) {
@@ -165,55 +157,32 @@ final class CloudSummarizer {
 
     private static String openAi(String key, String model, String system, String source, BooleanSupplier cancelled)
             throws IOException {
-        HttpURLConnection http = (HttpURLConnection) new URL(OPENAI_ENDPOINT).openConnection();
-        Thread watcher = new Thread(() -> {
-            try {
-                while (!cancelled.getAsBoolean()) Thread.sleep(500);
-                http.disconnect();
-            } catch (InterruptedException finished) {
-                // The request ended first.
-            }
-        }, "openai-cancel");
-        watcher.start();
+        byte[] request = openAiRequest(model, system, source).getBytes(StandardCharsets.UTF_8);
+        HttpsPost post = HttpsPost.open(OPENAI_ENDPOINT, 15 * 60_000, request.length);
+        Thread watcher = post.cancelWhen(cancelled);
+        HttpURLConnection http = post.connection();
         try {
-            http.setInstanceFollowRedirects(false);
-            http.setConnectTimeout(20_000);
-            http.setReadTimeout(15 * 60_000);
-            http.setRequestMethod("POST");
-            http.setDoOutput(true);
             http.setRequestProperty("Authorization", "Bearer " + key);
             http.setRequestProperty("Content-Type", "application/json");
-            byte[] request = openAiRequest(model, system, source).getBytes(StandardCharsets.UTF_8);
-            http.setFixedLengthStreamingMode(request.length);
             try (OutputStream out = http.getOutputStream()) {
                 out.write(request);
             }
             int status = http.getResponseCode();
             if (status != 200) {
-                if (http.getErrorStream() != null) http.getErrorStream().close();
-                throw new ElevenLabsTranscription.Rejected(serviceMessage("OpenAI", status));
+                post.errorBody(0);
+                throw new UserError(HttpsPost.errorMessage("OpenAI", status));
             }
             try (InputStream in = http.getInputStream()) {
-                return openAiText(readAll(in));
+                return openAiText(HttpsPost.readAll(in, 4_000_000));
             }
-        } catch (ElevenLabsTranscription.Rejected error) {
+        } catch (UserError error) {
             throw error;
         } catch (IOException error) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
-            throw new ElevenLabsTranscription.Rejected("Could not reach OpenAI. Check the connection and try again.");
+            throw new UserError("Could not reach OpenAI. Check the connection and try again.");
         } finally {
             watcher.interrupt();
             http.disconnect();
         }
-    }
-
-    private static String readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        byte[] buffer = new byte[16_384];
-        for (int read; (read = in.read(buffer)) > 0; ) {
-            bytes.write(buffer, 0, read);
-            if (bytes.size() > 4_000_000) throw new IOException("Reply too large");
-        }
-        return bytes.toString(StandardCharsets.UTF_8.name());
     }
 }

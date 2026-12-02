@@ -524,7 +524,7 @@ public final class MainActivity extends Activity {
                     android.widget.Switch separate = separateSpeakersSwitch();
                     add(status, separate, 0);
                     TranscriptionEngine engine = TranscriptionEngine.selected(this);
-                    boolean hasKey = ElevenLabsKey.configured(this);
+                    boolean hasKey = KeyVault.ELEVENLABS.configured(this);
                     String using = TranscriptionEngine.effective(engine, hasKey) == TranscriptionEngine.ELEVENLABS
                         ? "Uses ElevenLabs Cloud."
                         : engine == TranscriptionEngine.ELEVENLABS
@@ -745,7 +745,7 @@ public final class MainActivity extends Activity {
     private void transcribeWithDefault(File recording, boolean separateSpeakers) {
         if (jobsBusy() || openPendingPreview(recording)) return;
         TranscriptionEngine engine = TranscriptionEngine.selected(this);
-        if (TranscriptionEngine.effective(engine, ElevenLabsKey.configured(this)) == TranscriptionEngine.ELEVENLABS) {
+        if (TranscriptionEngine.effective(engine, KeyVault.ELEVENLABS.configured(this)) == TranscriptionEngine.ELEVENLABS) {
             if (Transcription.startCloud(this, recording, separateSpeakers, java.util.List.of())) {
                 wasTranscribing = true;
                 showNote(recording, scroll.getScrollY());
@@ -785,7 +785,7 @@ public final class MainActivity extends Activity {
 
     private void showCloudOptions(File recording) {
         if (jobsBusy() || openPendingPreview(recording)) return;
-        if (!ElevenLabsKey.configured(this)) {
+        if (!KeyVault.ELEVENLABS.configured(this)) {
             editElevenLabsKey(() -> showCloudOptions(recording));
             return;
         }
@@ -823,8 +823,11 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private static final String ELEVENLABS_KEY_HINT =
+        "Create a key with Speech to Text access in your ElevenLabs dashboard.";
+
     private void editElevenLabsKey(Runnable onSaved) {
-        editApiKey(ElevenLabsKey.VAULT, "Create a key with Speech to Text access in your ElevenLabs dashboard.", onSaved);
+        editApiKey(KeyVault.ELEVENLABS, ELEVENLABS_KEY_HINT, onSaved);
     }
 
     /** The one key entry dialog for every service: hidden text, no autofill, no screenshots, saved encrypted. */
@@ -1278,22 +1281,15 @@ public final class MainActivity extends Activity {
         add(page, label("Used by Transcribe audio. If ElevenLabs hits a usage limit, Fieldnotes switches to "
             + "on-device transcription and tells you.", 16, MUTED, false), 6);
         TranscriptionEngine engine = TranscriptionEngine.selected(this);
-        boolean keySaved = ElevenLabsKey.configured(this);
+        boolean keySaved = KeyVault.ELEVENLABS.configured(this);
         for (TranscriptionEngine choice : TranscriptionEngine.values()) {
             LinearLayout engineCard = card(SURFACE, BORDER);
             add(page, engineCard, 12);
-            android.widget.RadioButton radio = new android.widget.RadioButton(this);
-            radio.setText(choice == TranscriptionEngine.ELEVENLABS ? choice.title + " (default)" : choice.title);
-            radio.setTextColor(INK);
-            radio.setTextSize(18);
-            radio.setTypeface(Typeface.DEFAULT_BOLD);
-            radio.setButtonTintList(ColorStateList.valueOf(FOREST));
-            radio.setChecked(choice == engine);
-            radio.setOnClickListener(view -> {
+            settingsRadio(engineCard, choice == TranscriptionEngine.ELEVENLABS ? choice.title + " (default)"
+                : choice.title, choice == engine, () -> {
                 choice.select(this);
                 showSettings();
             });
-            add(engineCard, radio, 0);
             String detail = choice == TranscriptionEngine.ON_DEVICE
                 ? "Private and offline, using the model below."
                 : keySaved ? "Sends recordings to ElevenLabs with your API key."
@@ -1312,19 +1308,10 @@ public final class MainActivity extends Activity {
             boolean installed = model.installed(this);
             LinearLayout modelCard = card(SURFACE, BORDER);
             add(page, modelCard, 12);
-            android.widget.RadioButton radio = new android.widget.RadioButton(this);
-            radio.setText(model.title);
-            radio.setTextColor(INK);
-            radio.setTextSize(18);
-            radio.setTypeface(Typeface.DEFAULT_BOLD);
-            radio.setButtonTintList(ColorStateList.valueOf(FOREST));
-            radio.setChecked(model == selected);
-            radio.setEnabled(installed && !speechModelBusy);
-            radio.setOnClickListener(view -> {
+            settingsRadio(modelCard, model.title, model == selected, () -> {
                 model.select(this);
                 showSettings();
-            });
-            add(modelCard, radio, 0);
+            }).setEnabled(installed && !speechModelBusy);
 
             String download = model.downloadSize + (model == SpeechModels.SMALL ? " · Built in" : " download");
             add(modelCard, label(download, 15, MUTED, false), 2);
@@ -1352,17 +1339,7 @@ public final class MainActivity extends Activity {
         }
         add(page, label("ElevenLabs Cloud", 24, FOREST, true), 22);
         add(page, label("The default transcription engine. Uses your own ElevenLabs API key.", 15, MUTED, false), 5);
-        boolean hasKey = ElevenLabsKey.configured(this);
-        add(page, button(hasKey ? "Replace API key" : "Add API key", false,
-            () -> editElevenLabsKey(this::showSettings)), 8);
-        if (hasKey) {
-            add(page, button("Remove API key", false, () -> new AlertDialog.Builder(this)
-                .setTitle("Remove the saved ElevenLabs key?")
-                .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
-                    ElevenLabsKey.remove(this);
-                    showSettings();
-                }).show()), 8);
-        }
+        addKeyButtons(page, KeyVault.ELEVENLABS, ELEVENLABS_KEY_HINT, null, () -> {});
         showSummarySettings();
         add(page, label("About", 24, FOREST, true), 22);
         add(page, label(AppVersion.label(this), 15, MUTED, false), 5);
@@ -1377,15 +1354,7 @@ public final class MainActivity extends Activity {
         for (SummaryEngine engine : SummaryEngine.values()) {
             LinearLayout engineCard = card(SURFACE, BORDER);
             add(page, engineCard, 12);
-            android.widget.RadioButton radio = new android.widget.RadioButton(this);
-            radio.setText(engine.cloud() ? engine.title : "On-device Qwen");
-            radio.setTextColor(INK);
-            radio.setTextSize(18);
-            radio.setTypeface(Typeface.DEFAULT_BOLD);
-            radio.setButtonTintList(ColorStateList.valueOf(FOREST));
-            radio.setChecked(engine == selected);
-            radio.setEnabled(LocalSummaries.current == null);
-            radio.setOnClickListener(view -> {
+            settingsRadio(engineCard, engine.cloud() ? engine.title : "On-device Qwen", engine == selected, () -> {
                 if (engine.cloud() && !engine.key.configured(this)) {
                     editApiKey(engine.key, engine.keyHint, () -> {
                         engine.select(this);
@@ -1396,8 +1365,7 @@ public final class MainActivity extends Activity {
                 }
                 engine.select(this);
                 showSettings();
-            });
-            add(engineCard, radio, 0);
+            }).setEnabled(LocalSummaries.current == null);
             if (!engine.cloud()) {
                 add(engineCard, label(LocalSummaryModel.isInstalled(this) ? "Private, runs on this phone."
                     : "Private, runs on this phone. Set up the model under Prompts.", 14, MUTED, false), 4);
@@ -1407,21 +1375,46 @@ public final class MainActivity extends Activity {
             add(engineCard, label("Model · " + engine.model(this), 14, MUTED, false), 4);
             add(engineCard, label(hasKey ? "API key saved, encrypted on this phone." : "No API key saved.",
                 14, MUTED, false), 4);
-            LinearLayout actions = row();
-            actions.addView(button(hasKey ? "Replace API key" : "Add API key", false,
-                () -> editApiKey(engine.key, engine.keyHint, this::showSettings)));
-            spaced(actions, button("Change model", false, () -> editSummaryModel(engine)));
-            add(engineCard, actions, 9);
-            if (hasKey) {
-                add(engineCard, button("Remove API key", false, () -> new AlertDialog.Builder(this)
-                    .setTitle("Remove the saved " + engine.key.service + " key?")
-                    .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
-                        engine.key.remove(this);
-                        if (SummaryEngine.selected(this) == engine) SummaryEngine.ON_DEVICE.select(this);
-                        showSettings();
-                    }).show()), 8);
-            }
+            addKeyButtons(engineCard, engine.key, engine.keyHint,
+                button("Change model", false, () -> editSummaryModel(engine)), () -> {
+                    if (SummaryEngine.selected(this) == engine) SummaryEngine.ON_DEVICE.select(this);
+                });
         }
+    }
+
+    /** One settings choice: a bold radio button at the top of {@code card}. */
+    private android.widget.RadioButton settingsRadio(LinearLayout card, String title, boolean checked, Runnable choose) {
+        android.widget.RadioButton radio = new android.widget.RadioButton(this);
+        radio.setText(title);
+        radio.setTextColor(INK);
+        radio.setTextSize(18);
+        radio.setTypeface(Typeface.DEFAULT_BOLD);
+        radio.setButtonTintList(ColorStateList.valueOf(FOREST));
+        radio.setChecked(checked);
+        radio.setOnClickListener(view -> choose.run());
+        add(card, radio, 0);
+        return radio;
+    }
+
+    /**
+     * The key actions for any service: Add or Replace next to {@code extra} (may be null), then Remove when a key is
+     * saved. {@code afterRemove} runs before Settings reopens.
+     */
+    private void addKeyButtons(LinearLayout parent, KeyVault vault, String hint, Button extra, Runnable afterRemove) {
+        boolean hasKey = vault.configured(this);
+        LinearLayout actions = row();
+        actions.addView(button(hasKey ? "Replace API key" : "Add API key", false,
+            () -> editApiKey(vault, hint, this::showSettings)));
+        if (extra != null) spaced(actions, extra);
+        add(parent, actions, 8);
+        if (!hasKey) return;
+        add(parent, button("Remove API key", false, () -> new AlertDialog.Builder(this)
+            .setTitle("Remove the saved " + vault.service + " key?")
+            .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
+                vault.remove(this);
+                afterRemove.run();
+                showSettings();
+            }).show()), 8);
     }
 
     private void editSummaryModel(SummaryEngine engine) {

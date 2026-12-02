@@ -17,6 +17,7 @@ final class LocalSummaries {
         volatile String message = "Preparing summary…";
         volatile boolean cancelled;
         boolean saved;
+        volatile boolean saving;
 
         Job(File recording) {
             this.recording = recording;
@@ -107,16 +108,17 @@ final class LocalSummaries {
                     if (!sourceStem.isBlank()) document = SummaryMarkdown.withSourceLink(document, sourceStem);
                 }
                 job.update("Saving the summary…");
+                job.saving = true;
                 job.save(document);
                 job.message = success;
             } catch (CancellationException stopped) {
                 job.message = "Summary generation cancelled.";
             } catch (TaskMarkdown.UnrecognizedChecklist | PromptSummarizer.GenerationFailure error) {
                 job.message = error.getMessage();
-            } catch (ElevenLabsTranscription.Rejected error) {
+            } catch (UserError error) {
                 job.message = error.getMessage();
             } catch (IOException error) {
-                job.message = job.message.equals("Saving the summary…")
+                job.message = job.saving
                     ? "Could not save the summary to this recording." : "Could not read the recording details for the summary.";
                 Log.w("Fieldnotes", "Summary file access failed: " + error.getClass().getSimpleName());
             } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
