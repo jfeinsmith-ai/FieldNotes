@@ -46,6 +46,8 @@ public final class RecordingService extends Service {
     static volatile RecordingSource source = RecordingSource.MICROPHONE;
     /** Set once when phone audio has stayed silent for {@link #SILENCE_WARNING_SAMPLES}; cleared on each start. */
     static volatile boolean phoneAudioSilent;
+    /** True while Android silences the microphone, as it does for every other app during a call. */
+    static volatile boolean microphoneSilenced;
     /** Ten seconds of 16 kHz audio. */
     private static final long SILENCE_WARNING_SAMPLES = 10L * Wave.SAMPLE_RATE;
     private volatile boolean stopRequested;
@@ -66,6 +68,7 @@ public final class RecordingService extends Service {
         startedAt = 0;
         error = null;
         phoneAudioSilent = false;
+        microphoneSilenced = false;
         stopRequested = false;
         source = requested;
         try {
@@ -228,6 +231,7 @@ public final class RecordingService extends Service {
                 } catch (IOException ignored) {}
             }
             new Handler(getMainLooper()).post(() -> {
+                microphoneSilenced = false;
                 stopProjection();
                 active = null;
                 running = false;
@@ -247,6 +251,7 @@ public final class RecordingService extends Service {
         AudioMixer mixer = microphone != null && phone != null ? new AudioMixer(Wave.SAMPLE_RATE) : null;
         long written = 0;
         long phoneSamplesSeen = 0;
+        long chunks = 0;
         boolean phoneHeard = false;
         while (!stopRequested && written + bytes.length <= Wave.MAX_DATA_BYTES) {
             AudioRecord lead = microphone != null ? microphone : phone;
@@ -271,9 +276,16 @@ public final class RecordingService extends Service {
                 phoneSamplesSeen += count;
                 if (phoneSamplesSeen >= SILENCE_WARNING_SAMPLES) phoneAudioSilent = true;
             }
+            if (microphone != null && ++chunks % 10 == 0) microphoneSilenced = silenced(microphone);
             AudioMixer.toLittleEndian(out, count, bytes);
             audio.write(bytes, 0, 2 * count);
             written += 2L * count;
         }
+    }
+
+    /** Android reports when it feeds a recorder silence because a call or a higher-priority app holds the mic. */
+    private static boolean silenced(AudioRecord microphone) {
+        android.media.AudioRecordingConfiguration config = microphone.getActiveRecordingConfiguration();
+        return config != null && config.isClientSilenced();
     }
 }

@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
     /** The source the next recording will use, kept while Android asks for permissions and capture approval. */
     private RecordingSource pendingSource = RecordingSource.MICROPHONE;
     private boolean silenceWarned;
+    private boolean micSilenceWarned;
     private TextView jobStatus;
     private TextView summaryStatus;
     private Button summaryButton;
@@ -305,10 +306,10 @@ public final class MainActivity extends Activity {
         add(options, label("Records sound playing on this phone from other apps, such as videos, podcasts, music "
             + "and web pages. Android asks you to approve screen capture each time; only audio is saved.", 15, INK,
             false), 0);
-        add(options, label("Phone calls, video calls and meetings are silent. Android doesn't let other apps "
-            + "record call audio, and that includes Google Voice, WhatsApp, Zoom, Teams and Meet, in their apps or in a browser. "
-            + "Some other apps also block recording. To record a call, use Start recording with the call on "
-            + "speakerphone.", 15, MUTED, false), 10);
+        add(options, label("Fieldnotes can't record calls. During a phone call, video call or meeting, including "
+            + "Google Voice, WhatsApp, Zoom, Teams and Meet in their apps or a browser, Android keeps the call "
+            + "audio private and mutes the microphone for every other app, even on speakerphone. Some other apps "
+            + "also block recording.", 15, MUTED, false), 10);
         android.widget.CheckBox microphone = new android.widget.CheckBox(this);
         microphone.setText("Also record my microphone");
         microphone.setTextColor(INK);
@@ -368,6 +369,7 @@ public final class MainActivity extends Activity {
             lastError = null;
             startPending = true;
             silenceWarned = false;
+            micSilenceWarned = false;
             startForegroundService(start);
             updateRecorder();
         } catch (RuntimeException e) {
@@ -396,6 +398,7 @@ public final class MainActivity extends Activity {
         recordTime.setText(duration(start == 0 ? 0 : (SystemClock.elapsedRealtime() - start) / 1000));
         recordStatus.setText(stopPending ? "Saving recording…"
             : startPending || recording && start == 0 ? source.starting
+            : recording && RecordingService.microphoneSilenced ? source.status + " · microphone muted by Android"
             : recording && RecordingService.phoneAudioSilent ? source.status + " · no phone audio heard"
             : recording ? source.status : "Ready to record");
         recordButton.setText(recording ? "Stop recording" : "Start recording");
@@ -417,8 +420,18 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("No phone audio yet")
                 .setMessage("Fieldnotes hasn't heard any sound from other apps for 10 seconds. If you're on a call "
                     + "or in a meeting, Android keeps that audio private, so it records as silence"
-                    + (RecordingService.source.microphone() ? ". Your microphone is still recording." : ".")
-                    + " To record a call, stop this recording and use Start recording with the call on speakerphone.")
+                    + ". Android also mutes the microphone for other apps during calls, so Fieldnotes can't record them.")
+                .setPositiveButton("Keep recording", null)
+                .setNegativeButton("Stop recording", (dialog, which) -> {
+                    if (RecordingService.running) pressRecord();
+                }).show();
+        }
+        if (recording && RecordingService.microphoneSilenced && !micSilenceWarned) {
+            micSilenceWarned = true;
+            new AlertDialog.Builder(this).setTitle("Microphone muted by Android")
+                .setMessage("Android has muted Fieldnotes' microphone, usually because a call or another recording "
+                    + "app is using it. During a call, only the calling app can hear the microphone, even on "
+                    + "speakerphone. This recording will be silent until the call or other app stops.")
                 .setPositiveButton("Keep recording", null)
                 .setNegativeButton("Stop recording", (dialog, which) -> {
                     if (RecordingService.running) pressRecord();
