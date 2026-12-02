@@ -843,8 +843,8 @@ public final class MainActivity extends Activity {
                 android.widget.RadioButton choice = new android.widget.RadioButton(this);
                 choice.setId(index + 1);
                 String name = NoteStore.name(prompts[index]);
-                choice.setText(NoteStore.TODO_PROMPT.equals(prompts[index].getName())
-                    ? name + "\nCreate a checklist for Obsidian Tasks." : name);
+                String hint = SummaryKind.forPrompt(prompts[index].getName()).pickerHint();
+                choice.setText(hint.isEmpty() ? name : name + "\n" + hint);
                 choice.setTextColor(INK);
                 choice.setTextSize(15);
                 choice.setButtonTintList(ColorStateList.valueOf(FOREST));
@@ -882,9 +882,8 @@ public final class MainActivity extends Activity {
                 return;
             }
             String source = NoteStore.read(NoteStore.transcriptFilename(recording));
-            boolean meeting = NoteStore.MEETING_PROMPT.equals(prompt.getName());
-            boolean todo = NoteStore.TODO_PROMPT.equals(prompt.getName());
-            if (LocalSummaries.start(this, recording, transcript, instructions, source, meeting, todo)) {
+            SummaryKind kind = SummaryKind.forPrompt(prompt.getName());
+            if (LocalSummaries.start(this, recording, transcript, instructions, source, kind)) {
                 showNote(recording, scroll.getScrollY());
             }
         } catch (IOException error) {

@@ -91,6 +91,10 @@ final class SummaryMarkdown {
     }
 
     static String recordingTitle(String markdown, String fallback) {
+        if (VisitNotesMarkdown.isVisitSummary(markdown)) {
+            String title = visitTitle(markdown);
+            return title.isEmpty() ? fallback : title;
+        }
         String content = markdown.stripLeading();
         Matcher frontmatter = FRONTMATTER.matcher(content);
         if (frontmatter.find()) {
@@ -101,12 +105,22 @@ final class SummaryMarkdown {
     }
 
     static String exportName(String markdown) {
+        if (VisitNotesMarkdown.isVisitSummary(markdown)) {
+            String title = visitTitle(markdown);
+            return (title.isEmpty() ? "Visit Summary" : title) + ".md";
+        }
         Matcher frontmatter = FRONTMATTER.matcher(markdown.stripLeading());
         if (frontmatter.find()) {
             Matcher title = TITLE.matcher(frontmatter.group(1));
             if (title.find()) return safeTitle(title.group(1), false) + ".md";
         }
         return "Fieldnotes-summary.md";
+    }
+
+    /** "Visit Summary: Dr. Patel | 2026-12-01" becomes "Visit Summary - Dr. Patel - 2026-12-01". */
+    private static String visitTitle(String markdown) {
+        String heading = VisitNotesMarkdown.title(markdown).replaceAll("\\h*[:|]\\h+", " - ");
+        return heading.isBlank() ? "" : safeTitle(heading, false);
     }
 
     private static String safeTitle(String value, boolean prefix) {

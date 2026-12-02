@@ -55,27 +55,27 @@ public class MeetingNotesActionItemsTest {
     @Test
     public void specExampleResolvesNextMondayAndKeepsSpeakerAndSource() {
         int turn = say(1, "Thanks everyone. I’ll send the draft by next Monday.");
-        assertEquals("- [ ] **Jeff:** Send the draft by next Monday. 📅 2026-12-07" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Send the draft by next Monday. ➕ 2026-12-01 📅 2026-12-07" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void nextWeekStaysAsText() {
         int turn = say(1, "I will send the draft next week.");
-        assertEquals("- [ ] **Jeff:** Send the draft next week." + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Send the draft next week. #needs-date #verify-date ➕ 2026-12-01" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void unknownRecordingDateKeepsRelativeWording() {
         int turn = say(1, "I'll send the draft by next Monday.");
-        assertEquals("- [ ] **Jeff:** Send the draft by next Monday." + source(turn), actions(null));
+        assertEquals("- [ ] **Jeff:** Send the draft by next Monday. #needs-date" + source(turn), actions(null));
     }
 
     @Test
     public void resolvesTomorrowAndBareWeekdays() {
         int first = say(1, "I'll call the printer tomorrow.");
         int second = say(2, "I will book the room Thursday afternoon.");
-        assertEquals("- [ ] **Jeff:** Call the printer tomorrow. 📅 2026-12-02" + source(first) + "\n"
-            + "- [ ] **Dana:** Book the room Thursday afternoon. 📅 2026-12-03" + source(second), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Call the printer tomorrow. ➕ 2026-12-01 📅 2026-12-02" + source(first) + "\n"
+            + "- [ ] **Dana:** Book the room Thursday afternoon. ➕ 2026-12-01 📅 2026-12-03" + source(second), actions(DEC_1));
     }
 
     // --- 2.2.3: honorifics, initials, decimals, separate commitments ---
@@ -83,33 +83,33 @@ public class MeetingNotesActionItemsTest {
     @Test
     public void honorificsDoNotSplitACommitment() {
         int turn = say(1, "I'll ask Mr. Smith and Dr. Jones to review the budget. Then we can close.");
-        assertEquals("- [ ] **Jeff:** Ask Mr. Smith and Dr. Jones to review the budget." + source(turn),
+        assertEquals("- [ ] **Jeff:** Ask Mr. Smith and Dr. Jones to review the budget. #needs-date ➕ 2026-12-01" + source(turn),
             actions(DEC_1));
     }
 
     @Test
     public void initialsDoNotSplitACommitment() {
         int turn = say(2, "I will call J. R. Smith tomorrow.");
-        assertEquals("- [ ] **Dana:** Call J. R. Smith tomorrow. 📅 2026-12-02" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Dana:** Call J. R. Smith tomorrow. ➕ 2026-12-01 📅 2026-12-02" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void decimalsDoNotSplitACommitment() {
         int turn = say(1, "I'll raise the estimate by 2.5 percent.");
-        assertEquals("- [ ] **Jeff:** Raise the estimate by 2.5 percent." + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Raise the estimate by 2.5 percent. #needs-date ➕ 2026-12-01" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void separateSentencesProduceSeparateItems() {
         int turn = say(1, "I'll update the deck. I will email Ms. Park the notes!");
-        assertEquals("- [ ] **Jeff:** Update the deck." + source(turn) + "\n"
-            + "- [ ] **Jeff:** Email Ms. Park the notes!" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Update the deck. #needs-date ➕ 2026-12-01" + source(turn) + "\n"
+            + "- [ ] **Jeff:** Email Ms. Park the notes! #needs-date ➕ 2026-12-01" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void commitToPhrasingIsRecognized() {
         int turn = say(1, "I commit to finishing the audit");
-        assertEquals("- [ ] **Jeff:** Finishing the audit." + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Finishing the audit. #needs-date ➕ 2026-12-01" + source(turn), actions(DEC_1));
     }
 
     // --- Initials and abbreviations at sentence ends ---
@@ -117,35 +117,35 @@ public class MeetingNotesActionItemsTest {
     @Test
     public void singleCapitalLetterAtSentenceEndStillSplitsCommitments() {
         int turn = say(1, "I'll go with plan B. We will meet Friday.");
-        assertEquals("- [ ] **Jeff:** Go with plan B." + source(turn) + "\n"
-            + "- [ ] **Unassigned:** Meet Friday. 📅 2026-12-04" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Go with plan B. #needs-date ➕ 2026-12-01" + source(turn) + "\n"
+            + "- [ ] **Unassigned:** Meet Friday. ➕ 2026-12-01 📅 2026-12-04" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void dottedAbbreviationsDoNotCutACommitmentShort() {
         int turn = say(1, "I'll check with the U.S. Embassy tomorrow.");
-        assertEquals("- [ ] **Jeff:** Check with the U.S. Embassy tomorrow. 📅 2026-12-02" + source(turn),
+        assertEquals("- [ ] **Jeff:** Check with the U.S. Embassy tomorrow. ➕ 2026-12-01 📅 2026-12-02" + source(turn),
             actions(DEC_1));
     }
 
     @Test
     public void titlesStayWithTheirNameEvenBeforeAStarterWord() {
         int turn = say(1, "I'll call Mr. Will tomorrow.");
-        assertEquals("- [ ] **Jeff:** Call Mr. Will tomorrow. 📅 2026-12-02" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Call Mr. Will tomorrow. ➕ 2026-12-01 📅 2026-12-02" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void abbreviationBeforeAStarterWordEndsTheSentence() {
         int turn = say(1, "I'll call the U.S. office. We will send the forms Friday.");
-        assertEquals("- [ ] **Jeff:** Call the U.S. office." + source(turn) + "\n"
-            + "- [ ] **Unassigned:** Send the forms Friday. 📅 2026-12-04" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Call the U.S. office. #needs-date ➕ 2026-12-01" + source(turn) + "\n"
+            + "- [ ] **Unassigned:** Send the forms Friday. ➕ 2026-12-01 📅 2026-12-04" + source(turn), actions(DEC_1));
     }
 
     @Test
     public void initialFollowedByAContractionStarterEndsTheSentence() {
         int turn = say(1, "I'll take option A. I'll also book the room tomorrow.");
-        assertEquals("- [ ] **Jeff:** Take option A." + source(turn) + "\n"
-            + "- [ ] **Jeff:** Also book the room tomorrow. 📅 2026-12-02" + source(turn), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** Take option A. #needs-date ➕ 2026-12-01" + source(turn) + "\n"
+            + "- [ ] **Jeff:** Also book the room tomorrow. ➕ 2026-12-01 📅 2026-12-02" + source(turn), actions(DEC_1));
     }
 
     // --- questions, negation, non-commitments ---
@@ -167,10 +167,10 @@ public class MeetingNotesActionItemsTest {
         int unnamed = say(3, "I'll bring the projector.");
         int unlabeled = say(0, "I'll order lunch.");
         int uncertain = say(2, "I'll draft the memo.", 9_000, true);
-        assertEquals("- [ ] **Unassigned:** Publish the schedule." + source(we) + "\n"
-            + "- [ ] **Speaker 3:** Bring the projector." + source(unnamed) + "\n"
-            + "- [ ] **Unassigned:** Order lunch." + source(unlabeled) + "\n"
-            + "- [ ] **Unassigned:** Draft the memo." + source(uncertain), actions(DEC_1));
+        assertEquals("- [ ] **Unassigned:** Publish the schedule. #needs-date ➕ 2026-12-01" + source(we) + "\n"
+            + "- [ ] **Speaker 3:** Bring the projector. #needs-date ➕ 2026-12-01" + source(unnamed) + "\n"
+            + "- [ ] **Unassigned:** Order lunch. #needs-date ➕ 2026-12-01" + source(unlabeled) + "\n"
+            + "- [ ] **Unassigned:** Draft the memo. #needs-date ➕ 2026-12-01" + source(uncertain), actions(DEC_1));
     }
 
     // --- View source links ---
@@ -178,7 +178,7 @@ public class MeetingNotesActionItemsTest {
     @Test
     public void untimedTurnsHaveNoSourceLink() {
         say(1, "I'll file the report.", -1, false);
-        assertEquals("- [ ] **Jeff:** File the report.", actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** File the report. #needs-date ➕ 2026-12-01", actions(DEC_1));
     }
 
     @Test
@@ -197,7 +197,7 @@ public class MeetingNotesActionItemsTest {
         int first = say(1, "I'll file the report.");
         say(1, "Again, I'll file the report.");
         say(1, "I'll file the report.");
-        assertEquals("- [ ] **Jeff:** File the report." + source(first), actions(DEC_1));
+        assertEquals("- [ ] **Jeff:** File the report. #needs-date ➕ 2026-12-01" + source(first), actions(DEC_1));
     }
 
     // --- section replacement ---
@@ -217,7 +217,7 @@ public class MeetingNotesActionItemsTest {
         String document = TranscriptCommitments.replaceActionItems("# Summary\n\n## Key Points\n\n- One\n",
             transcript, DEC_1);
         assertEquals("# Summary\n\n## Key Points\n\n- One\n\n## Action Items\n\n"
-            + "- [ ] **Jeff:** Send the draft." + source(turn) + "\n", document);
+            + "- [ ] **Jeff:** Send the draft. #needs-date ➕ 2026-12-01" + source(turn) + "\n", document);
     }
 
     // --- Export .md ---
@@ -228,6 +228,6 @@ public class MeetingNotesActionItemsTest {
         String exported = TranscriptCommitments.forExport(
             TranscriptCommitments.replaceActionItems(DOCUMENT, transcript, DEC_1));
         assertFalse(exported.contains("fieldnotes-source"));
-        assertTrue(exported.contains("\n- [ ] **Jeff:** Send the draft by next Monday. 📅 2026-12-07\n"));
+        assertTrue(exported.contains("\n- [ ] **Jeff:** Send the draft by next Monday. ➕ 2026-12-01 📅 2026-12-07\n"));
     }
 }
