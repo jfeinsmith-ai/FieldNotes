@@ -67,6 +67,34 @@ public class VisitNotesRegressionTest {
         assertFalse(note.contains("### Caregiver"));
     }
 
+    private static String checkedQwenNote() throws IOException {
+        String checked = VisitChecks.withoutUnsupported(fixture("er-low-back-pain-qwen-output.md"),
+            fixture("er-low-back-pain-transcript.txt"));
+        return VisitNotesMarkdown.normalize(checked, null, DEC_1);
+    }
+
+    @Test
+    public void theVisitEndsBeforeAnyAssessment() throws IOException {
+        assertFalse(VisitChecks.coversAssessment(fixture("er-low-back-pain-transcript.txt")));
+    }
+
+    @Test
+    public void onDeviceChecksClearInventedSectionsWithoutLosingFacts() throws IOException {
+        VisitRecall recall = VisitRecall.load("er-low-back-pain-facts.tsv");
+        String before = qwenNote();
+        String after = checkedQwenNote();
+        System.out.printf("Qwen 1.5B with on-device checks: recall %.0f%% (%d of %d), contradictions %s%n",
+            recall.recall(after) * 100, recall.facts.size() - recall.missing(after).size(), recall.facts.size(),
+            recall.contradicted(after));
+        assertEquals(recall.missing(before), recall.missing(after));
+        List<String> left = recall.contradicted(after);
+        for (String invented : List.of("invented diagnosis", "invented follow-up", "invented exam", "invented plan")) {
+            assertFalse(invented, left.contains(invented));
+        }
+        assertTrue(after, after.contains("## Key Findings and Decisions\n\n" + VisitChecks.NOT_COVERED));
+        assertTrue(after.contains(VisitNotesMarkdown.NO_ACTIONS));
+    }
+
     @Ignore("Known bug: on-device visit notes miss facts and contradict the transcript; target is 95% recall")
     @Test
     public void qwenNoteMeetsTheRecallTarget() throws IOException {

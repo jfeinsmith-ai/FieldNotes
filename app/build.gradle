@@ -69,6 +69,8 @@ dependencies {
     implementation files('libs/sherpa-onnx-1.13.2.aar')
     implementation 'com.alphacephei:vosk-android:0.3.75'
     implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.1'
+    // Cloud summaries with the user's own Anthropic key (Settings > Cloud summaries).
+    implementation 'com.anthropic:anthropic-java:3.16.0'
 
     testImplementation 'junit:junit:4.13.2'
     // android.jar only has stubs for org.json; the real library backs TaskMarkdown.forExport on the JVM.

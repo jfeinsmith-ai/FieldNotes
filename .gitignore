@@ -16,3 +16,4 @@ app/src/main/assets/speaker-segmentation.onnx
 *.jks
 *.keystore
 keystore-password.txt
+*.hprof

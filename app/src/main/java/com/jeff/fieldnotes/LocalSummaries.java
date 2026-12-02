@@ -52,7 +52,7 @@ final class LocalSummaries {
     }
 
     static synchronized boolean start(Context context, File recording, Transcript transcript, String prompt,
-                                      String sourceFilename, SummaryKind kind) {
+                                      String sourceFilename, SummaryKind kind, SummaryEngine engine) {
         if (current != null) return false;
         Context app = context.getApplicationContext();
         boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
@@ -78,8 +78,11 @@ final class LocalSummaries {
                         : "Original local recording date: " + recordingDate;
                 }
                 if (visitNotes) metadata = visitMetadata(recordingDate, entryDate, transcript);
-                String text = PromptSummarizer.generate(LocalSummaryModel.file(app), app.getCacheDir(),
-                    prompt, transcript.asText(false), metadata, kind, job::update, () -> job.cancelled);
+                String text = engine.cloud()
+                    ? CloudSummarizer.generate(engine, engine.key.read(app), engine.model(app), prompt,
+                        transcript.asText(false), metadata, kind, job::update, () -> job.cancelled)
+                    : PromptSummarizer.generate(LocalSummaryModel.file(app), app.getCacheDir(),
+                        prompt, transcript.asText(false), metadata, kind, job::update, () -> job.cancelled);
                 job.update(todoMemo ? "Formatting the checklist…" : "Formatting the summary…");
                 String document;
                 String success = "Summary saved.";
@@ -93,6 +96,8 @@ final class LocalSummaries {
                         success = "Checklist text saved for review. Use Edit to format the tasks.";
                     }
                 } else if (visitNotes) {
+                    // The small on-device model fills every section; clear the ones the visit never reached.
+                    if (!engine.cloud()) text = VisitChecks.withoutUnsupported(text, transcript.asText(false));
                     document = VisitNotesMarkdown.normalize(text, recordingDate, entryDate);
                 } else {
                     document = SummaryMarkdown.normalize(text, date, meetingNotes);
@@ -108,13 +113,15 @@ final class LocalSummaries {
                 job.message = "Summary generation cancelled.";
             } catch (TaskMarkdown.UnrecognizedChecklist | PromptSummarizer.GenerationFailure error) {
                 job.message = error.getMessage();
+            } catch (ElevenLabsTranscription.Rejected error) {
+                job.message = error.getMessage();
             } catch (IOException error) {
                 job.message = job.message.equals("Saving the summary…")
                     ? "Could not save the summary to this recording." : "Could not read the recording details for the summary.";
                 Log.w("Fieldnotes", "Summary file access failed: " + error.getClass().getSimpleName());
             } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
                 String stage = job.message;
-                job.message = "Local summary failed during “" + stage.replace("…", "") + "” ("
+                job.message = (engine.cloud() ? "Summary" : "Local summary") + " failed during “" + stage.replace("…", "") + "” ("
                     + error.getClass().getSimpleName() + ").";
                 Log.w("Fieldnotes", job.message);
             } finally {

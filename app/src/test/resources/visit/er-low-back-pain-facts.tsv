@@ -40,5 +40,5 @@ visit ended before exam and vitals	vitals
 !invented follow-up	follow-up appointment scheduled
 !invented smoking advice	maintain current smoking
 !denies family cancer history	no family history of cancer
-!invented exam	(?m)^(#+|[-*] \*\*)\h*(physical )?exam(ination)?( findings)?\b
+!invented exam	(?m)^(#+|[-*] \*\*)\h*(physical )?exam(ination)?( findings)?\b(?![^\n]*\bnot\b)[^\n]*\n++(?!\h*(not (covered|performed|done|reached)|no exam))
 !invented plan	treatment options|follow-up plan|diagnostic considerations
