@@ -7,7 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class SummaryMarkdown {
-    private static final Pattern FRONTMATTER = Pattern.compile("\\A---\\h*\\R(.*?)\\R---\\h*(?:\\R|\\z)", Pattern.DOTALL);
+    private static final Pattern FRONTMATTER = Markdown.FRONTMATTER;
     private static final Pattern TITLE = Pattern.compile("(?m)^title:\\h*(.+)$");
     private static final Pattern CREATED = Pattern.compile("(?m)^created:\\h*[^\\r\\n]*$");
     private static final Pattern HEADING = Pattern.compile("\\A#\\h+([^\\r\\n]+)(?:\\R|\\z)");
@@ -21,12 +21,7 @@ final class SummaryMarkdown {
     private SummaryMarkdown() {}
 
     static String normalize(String raw, LocalDate created, boolean meetingNotes) {
-        String markdown = raw.strip();
-        if (markdown.startsWith("```")) {
-            int firstBreak = markdown.indexOf('\n');
-            if (firstBreak >= 0) markdown = markdown.substring(firstBreak + 1).strip();
-            if (markdown.endsWith("\n```")) markdown = markdown.substring(0, markdown.length() - 4).stripTrailing();
-        }
+        String markdown = Markdown.unfence(raw);
         if (markdown.isBlank()) throw new IllegalStateException("The model returned an empty summary.");
         Matcher frontmatter = FRONTMATTER.matcher(markdown);
         boolean hasMetadata = frontmatter.find();
@@ -85,9 +80,7 @@ final class SummaryMarkdown {
     }
 
     static String body(String markdown) {
-        String content = markdown.stripLeading();
-        Matcher frontmatter = FRONTMATTER.matcher(content);
-        return frontmatter.find() ? content.substring(frontmatter.end()) : content;
+        return Markdown.body(markdown);
     }
 
     static String recordingTitle(String markdown, String fallback) {

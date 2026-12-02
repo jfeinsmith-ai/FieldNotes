@@ -24,12 +24,12 @@ final class VisitNotesMarkdown {
     private static final String[] TEXT_KEYS = {"provider", "specialty", "facility", "patient"};
     private static final String[] GROUPS = {"Patient", "Caregiver", "Provider / Office", "Unassigned"};
 
-    private static final Pattern FRONTMATTER = Pattern.compile("\\A---\\h*\\R(.*?)\\R---\\h*(?:\\R|\\z)", Pattern.DOTALL);
+    private static final Pattern FRONTMATTER = Markdown.FRONTMATTER;
     private static final Pattern TYPE_LINE = Pattern.compile("(?m)^type:\\h*[\"']?" + TYPE + "[\"']?\\h*$");
     private static final Pattern FIELD = Pattern.compile("^([A-Za-z][\\w-]*):\\h*(.*)$");
     private static final Pattern LIST_ITEM = Pattern.compile("^\\h+-\\h+(.+)$");
     private static final Pattern H1 = Pattern.compile("\\A#\\h+[^\\r\\n]*(?:\\R|\\z)");
-    private static final Pattern CHECKBOX = Pattern.compile("^(?:[-*+]|\\d+[.)])\\h+\\[([ xX])\\]\\h*(.*)$");
+    private static final Pattern CHECKBOX = Markdown.CHECKBOX;
     private static final Pattern TAG = Pattern.compile("(?<!\\S)#(\\p{L}[\\p{L}\\p{N}_/-]*)");
     private static final Pattern YAML_PLAIN = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} .,'()/&+-]*");
     private static final Pattern YAML_KEYWORD = Pattern.compile("(?i)null|true|false|yes|no|on|off|y|n");
@@ -48,12 +48,7 @@ final class VisitNotesMarkdown {
      * @param noteDate      the date written to the frontmatter and the created-date field
      */
     static String normalize(String raw, LocalDate recordingDate, LocalDate noteDate) {
-        String markdown = raw.strip();
-        if (markdown.startsWith("```")) {
-            int firstBreak = markdown.indexOf('\n');
-            markdown = firstBreak < 0 ? "" : markdown.substring(firstBreak + 1).strip();
-            if (markdown.endsWith("```")) markdown = markdown.substring(0, markdown.length() - 3).stripTrailing();
-        }
+        String markdown = Markdown.unfence(raw);
         if (markdown.isBlank()) throw new IllegalStateException("The model returned an empty summary.");
         Matcher frontmatter = FRONTMATTER.matcher(markdown);
         Map<String, String> fields = new LinkedHashMap<>();
@@ -80,7 +75,7 @@ final class VisitNotesMarkdown {
         yaml.append("tags: [health/visit]\n---\n");
 
         String title = "# Visit Summary" + (provider.isBlank() ? "" : ": " + provider) + " | " + noteDate;
-        String sections = rebuildSections(body, recordingDate, noteDate, validDate(nextAppointment));
+        String sections = rebuildSections(body, recordingDate, noteDate, TaskDates.validDate(nextAppointment));
         return yaml + "\n" + title + "\n\n" + sections.strip() + "\n";
     }
 
@@ -257,8 +252,7 @@ final class VisitNotesMarkdown {
                 tags.add(name);
             }
         }
-        String description = TAG.matcher(fields.description).replaceAll("").replaceAll("\\h+", " ").strip()
-            .replaceAll("\\h+([.,;!?])$", "$1");
+        String description = Markdown.tidy(TAG.matcher(fields.description).replaceAll(""));
         // Placeholder rows such as "None" or "N/A" for an empty owner group are not tasks.
         if (description.isEmpty() || description.matches("(?i)(?:none|n/?a|no (?:action items|tasks)|-+)[.!]?")) {
             return null;
@@ -303,9 +297,5 @@ final class VisitNotesMarkdown {
             case "staff": return "Provider / Office";
             default: return "Unassigned";
         }
-    }
-
-    private static LocalDate validDate(String date) {
-        return TaskDates.validDate(date);
     }
 }
