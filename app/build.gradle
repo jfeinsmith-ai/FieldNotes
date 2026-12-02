@@ -10,25 +10,46 @@ android {
         applicationId 'com.jeff.fieldnotes'
         minSdk 33
         targetSdk 35
-        // Phone builds can drop the emulator ABI to shrink the APK: ./gradlew -PfieldnotesAbis=arm64-v8a assembleDebug
+        // Phone builds can drop the emulator ABI to shrink the APK: ./gradlew -PfieldnotesAbis=arm64-v8a assembleRelease
         ndk { abiFilters(*((project.findProperty('fieldnotesAbis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
         versionCode 19
         versionName '2.3.2'
     }
     signingConfigs {
+        // The Fieldnotes key signs both variants, so either one installs over the other and keeps the app's data.
+        // Password and alias come from the environment. Without a password, the legacy 2.0.1-2.2.9 key defaults
+        // apply to debug builds; release builds stay unsigned.
+        def fieldnotesKey = System.getenv('FIELDNOTES_SIGNING_KEYSTORE')
+        def fieldnotesPassword = System.getenv('FIELDNOTES_SIGNING_PASSWORD')
         debug {
-            def fieldnotesKey = System.getenv('FIELDNOTES_SIGNING_KEYSTORE')
             if (fieldnotesKey) {
                 storeFile = file(fieldnotesKey)
                 storeType = 'pkcs12'
-                // 2.2.10+ key: password and alias come from the environment.
-                // Without them, the legacy 2.0.1-2.2.9 key defaults apply.
-                def keyPassword = System.getenv('FIELDNOTES_SIGNING_PASSWORD')
-                if (keyPassword) {
-                    storePassword = keyPassword
-                    it.keyPassword = keyPassword
+                if (fieldnotesPassword) {
+                    storePassword = fieldnotesPassword
+                    keyPassword = fieldnotesPassword
                     keyAlias = System.getenv('FIELDNOTES_SIGNING_ALIAS') ?: 'fieldnotes'
                 }
+            }
+        }
+        release {
+            if (fieldnotesKey && fieldnotesPassword) {
+                storeFile = file(fieldnotesKey)
+                storeType = 'pkcs12'
+                storePassword = fieldnotesPassword
+                keyPassword = fieldnotesPassword
+                keyAlias = System.getenv('FIELDNOTES_SIGNING_ALIAS') ?: 'fieldnotes'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Phone releases are not debuggable: adb run-as and debuggers can't read recordings, transcripts
+            // or the decrypted API keys. Code shrinking stays off until its keep rules are tested on a phone.
+            debuggable false
+            minifyEnabled false
+            if (System.getenv('FIELDNOTES_SIGNING_KEYSTORE') && System.getenv('FIELDNOTES_SIGNING_PASSWORD')) {
+                signingConfig signingConfigs.release
             }
         }
     }

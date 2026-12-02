@@ -39,12 +39,14 @@ From the `fieldnotes` directory, run:
 ```sh
 bash tools/fetch-model.sh
 bash tools/fetch-diarization.sh
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
+
+Build phone releases with `assembleRelease`. Release builds are not debuggable, so `adb run-as` and debuggers can't read recordings, transcripts or saved API keys. `assembleDebug` is for development only.
 
 To sign a build that installs over the current app, set `FIELDNOTES_SIGNING_KEYSTORE` to the absolute path of `fieldnotes-release.p12` and `FIELDNOTES_SIGNING_PASSWORD` to its password before running Gradle (alias `fieldnotes`). The signing certificate SHA-256 is `3c19afa1cf037457ebf0654243fd826b6736e5ca71d97853580b475694ed72e6`. The key replaced the 2.0.1 to 2.2.9 key on 2026-12-01 and is never committed to this repository.
 
-On Windows use Git Bash or WSL for the fetch scripts and `gradlew.bat assembleDebug` for Gradle. The fetch scripts verify upstream SHA-256 hashes. The APK is written to `app/build/outputs/apk/debug/`. Set up the separate pinned [Qwen2.5-1.5B-Instruct model](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/tree/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b) through Prompts after installation.
+On Windows use Git Bash or WSL for the fetch scripts and `gradlew.bat assembleRelease` for Gradle. The fetch scripts verify upstream SHA-256 hashes. The APK is written to `app/build/outputs/apk/release/` (debug builds go to `app/build/outputs/apk/debug/`). Set up the separate pinned [Qwen2.5-1.5B-Instruct model](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/tree/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b) through Prompts after installation.
 
 ## Run the tests
 
