@@ -117,6 +117,35 @@ public class VisitNotesRegressionTest {
         report("Cloud Meeting Notes", fixture("er-low-back-pain-cloud-meeting-notes.md"), recall);
     }
 
+    /** Jeff's second simulated visit: a chest pain history that also ends before the exam (OpenAI, 2026-12-02). */
+    @Test
+    public void chestPainFactsAreAllInTheTranscript() throws IOException {
+        VisitRecall recall = VisitRecall.load("chest-pain-facts.tsv");
+        String transcript = fixture("chest-pain-transcript.txt");
+        assertEquals(List.of(), recall.missing(transcript));
+        assertEquals(List.of(), recall.contradicted(transcript));
+    }
+
+    @Test
+    public void cloudChestPainVisitNoteMeetsTheRecallTarget() throws IOException {
+        VisitRecall recall = VisitRecall.load("chest-pain-facts.tsv");
+        String note = fixture("chest-pain-cloud-visit-notes.md");
+        report("Cloud Doctor Visit Notes, chest pain", note, recall);
+        assertTrue(recall.missing(note).toString(), recall.recall(note) >= 0.95);
+        assertEquals(List.of(), recall.contradicted(note));
+    }
+
+    @Test
+    public void cloudChestPainMeetingNotesAreRecorded() throws IOException {
+        VisitRecall recall = VisitRecall.load("chest-pain-facts.tsv");
+        report("Cloud Meeting Notes, chest pain", fixture("chest-pain-cloud-meeting-notes.md"), recall);
+    }
+
+    @Test
+    public void chestPainVisitEndsBeforeAnyAssessment() throws IOException {
+        assertFalse(VisitChecks.coversAssessment(fixture("chest-pain-transcript.txt")));
+    }
+
     @Ignore("Known bug: on-device visit notes miss facts and contradict the transcript; target is 95% recall")
     @Test
     public void qwenNoteMeetsTheRecallTarget() throws IOException {

@@ -1,0 +1,147 @@
+Imported Dec 1, 2026 at 11:09 PM EST
+
+[00:00] Doctor: What brought you in today?
+[00:02] Patient: Sure. Um, I'm just having a lot of chest pain, um, and so I thought I should get it checked out.
+[00:11] Doctor: Okay. Uh, and before we, uh, start, could you, um, remind me of your, uh, gender and age?
+[00:20] Patient: Sure. I'm 39. Uh, I'm a male.
+[00:24] Doctor: Okay. Um, and so when did this chest pain start?
+[00:30] Patient: Um, it started last night, uh, but it's becoming sharper.
+[00:37] Doctor: Okay. And, uh, where is this pain located?
+[00:42] Patient: Uh, it's located on the left side of my chest.
+[00:46] Doctor: Okay. And, um, so how long has it been going on for then if it started, uh, last night?
+[00:55] Patient: Uh, so I guess it would be a couple hours now, maybe like eight.
+[01:02] Doctor: Okay. Um, has it been constant throughout that time or, um, or changing?
+[01:11] Patient: Uh, I would say it's been pretty constant, yeah.
+[01:16] Doctor: Okay. And how would you, uh, describe the pain? Um, people will use words sometimes like sharp, burning, achy.
+[01:25] Patient: Mm. I'd say it's pretty sharp, yeah.
+[01:28] Doctor: Sharp. Okay. Um, anything that you, uh, have done, tried, um, since last night that's made the pain better?
+[01:39] Patient: Um, not laying down helps.
+[01:43] Doctor: Okay. So do you find laying down makes the pain worse?
+[01:47] Patient: Yes, definitely.
+[01:51] Doctor: Okay. Um, do you find that the pain, um, is radiating anywhere?
+[01:57] Patient: Mm. No.
+[02:01] Doctor: Okay. And is there anything else that makes the pain worse besides, uh, laying down?
+[02:07] Patient: Not that I've noticed, no.
+[02:10] Doctor: Okay. So not like taking a deep breath or, uh, anything like that?
+[02:15] Patient: Mm. Maybe taking a deep breath, yeah.
+[02:18] Doctor: Okay. And, um, when the pain started, could you, um,
+[02:24] Doctor: tell me, like, could you think of anything that you were doing at the time?
+[02:29] Patient: Mm.
+[02:31] Patient: I mean, I was moving some furniture around, but
+[02:36] Patient: that-- I've done that before.
+[02:40] Doctor: Okay. So you didn't feel, uh, like you, you hurt yourself, um, when you were doing that?
+[02:46] Patient: No.
+[02:48] Doctor: Okay. And, uh, in regards to how severe the pain is, on a scale of one to 10, 10 being the, uh, worst pain you've ever felt, uh, how severe would you say the pain is?
+[03:02] Patient: I'd say it's like a seven or eight. It's pretty bad.
+[03:06] Doctor: Okay. Um, and with the pain, do you have any other, uh, associated symptoms?
+[03:13] Patient: Uh, I feel a little lightheaded, and I'm having some trouble breathing.
+[03:20] Doctor: Okay. Um,
+[03:23] Doctor: um, have you,
+[03:25] Doctor: uh,
+[03:27] Doctor: had any, um, loss of consciousness?
+[03:31] Patient: No.
+[03:32] Doctor: Okay. Um, have you been experiencing any, uh, like racing of the heart?
+[03:39] Patient: Um, a little bit, yeah.
+[03:43] Doctor: Okay.
+[03:43] Patient: Yeah.
+[03:44] Doctor: Um,
+[03:45] Doctor: do-- And, uh, have you been, um, sweaty at all?
+[03:51] Patient: Um, just from the short-- just from having issues breathing.
+[03:57] Doctor: Okay. Have you been having issues breathing since, uh, the pain started?
+[04:02] Patient: Yes.
+[04:04] Doctor: Okay.
+[04:06] Doctor: Um,
+[04:08] Doctor: and, uh, recently, have you had any, uh, periods of time where you, um, like have been immobilized or, or you haven't been, um, like able to move around a lot?
+[04:21] Patient: No. No.
+[04:23] Doctor: Okay. Um,
+[04:26] Doctor: and, um, have you been feeling sick at all? Any infectious symptoms?
+[04:32] Patient: No.
+[04:33] Doctor: Okay. Have you had any nausea or vomiting?
+[04:36] Patient: No.
+[04:37] Doctor: Any fevers or, or chills?
+[04:40] Patient: No.
+[04:42] Doctor: Okay. Uh, uh, how about any abdominal pain?
+[04:46] Patient: No.
+[04:47] Doctor: Any, uh, urinary problems?
+[04:50] Patient: No.
+[04:51] Doctor: Or bowel problems?
+[04:53] Patient: Mm-mm.
+[04:54] Doctor: Okay. Um, have you had a cough?
+[04:58] Patient: No.
+[04:59] Doctor: Okay. Um, and you haven't brought up any blood-
+[05:03] Patient: No.
+[05:03] Doctor: -with the cough? Okay. Uh, have you had a wheeze, uh, with your difficulty breathing?
+[05:11] Patient: No, not that I've heard.
+[05:13] Doctor: Okay. Any changes, uh, to the, like breath sounds at all? Like any noisy breathing?
+[05:20] Patient: No. Well, I guess if I-- when I'm really having trouble breathing, yeah.
+[05:26] Doctor: Okay. Um, has anything like this ever happened to you before?
+[05:31] Patient: No.
+[05:32] Doctor: No. Okay. Um, and, uh, have you, have you had any, uh, night sweats?
+[05:41] Patient: No.
+[05:42] Doctor: All right. And then how about any rashes or skin changes?
+[05:47] Patient: Uh, no rashes, but I guess like my, um, neck seems to be a little swollen.
+[05:54] Doctor: Okay. Um, do you have any neck pain?
+[05:57] Patient: No.
+[05:59] Doctor: Okay. Have you had any, um, like accidents, like a, like a car accident or anything where you really jerked your neck?
+[06:08] Patient: No.
+[06:09] Doctor: Okay. Um,
+[06:12] Doctor: any, any trauma at all to the chest or, or back?
+[06:17] Patient: No. No.
+[06:20] Doctor: Okay. Uh, so just in regards to past medical history, um, do you have any, uh, prior medical conditions?
+[06:29] Patient: No.
+[06:30] Doctor: Okay. Um, any, uh, recent hospitalizations?
+[06:35] Patient: No.
+[06:37] Doctor: Okay. Any, uh, prior surgeries?
+[06:40] Patient: No.
+[06:41] Doctor: Okay. Do you take any medications regularly? Are they prescribed or over the counter?
+[06:47] Patient: No.
+[06:49] Doctor: All right. How about any allergies to medications?
+[06:53] Patient: Nah, none.
+[06:55] Doctor: All right. Uh, any immunizations, or are they up to date?
+[06:59] Patient: They're all up to date.
+[07:01] Doctor: Excellent. Um, all right. And could you tell me, uh, a little bit about your, uh, living situation currently?
+[07:11] Patient: Sure. I live in an apartment, um, by myself.
+[07:17] Patient: Uh,
+[07:21] Patient: yep, that's about it.
+[07:22] Doctor: Okay. Um, and, uh, how do you support yourself, uh, financially?
+[07:29] Patient: Uh, I'm an accountant.
+[07:32] Doctor: Okay. Sounds like a, a pretty stressful job, um, or that it, it can be. Um, do you, uh, smoke cigarettes?
+[07:41] Patient: I do.
+[07:43] Doctor: Okay. And how much do you smoke?
+[07:45] Patient: Uh, I smoke about a pack a day.
+[07:49] Doctor: Okay. Uh, how long have you been smoking for?
+[07:53] Patient: For the past 10 to 15 years.
+[07:56] Doctor: Okay. And do you smoke, uh, cannabis?
+[08:01] Patient: Uh, sometimes.
+[08:03] Doctor: Um, how much, uh, marijuana would you smoke, um, per, per week?
+[08:08] Patient: Per week? Uh, maybe about 5 milligrams, not that much.
+[08:14] Doctor: Okay.
+[08:14] Patient: Mm-hmm.
+[08:15] Doctor: Um, and, uh, do you use any other recreational drugs like cocaine, crystal meth, uh-
+[08:22] Patient: No.
+[08:22] Doctor: -opioids?
+[08:24] Patient: No.
+[08:24] Doctor: Okay. Um, have you used IV drugs before?
+[08:28] Patient: No.
+[08:29] Doctor: Okay. Um, and do you drink alcohol?
+[08:34] Patient: I do.
+[08:35] Doctor: Okay. Uh, how much alcohol do you, uh, drink, um, each week?
+[08:41] Patient: Um, about,
+[08:44] Patient: I'd say, uh, I'd have like one or two drinks a day, so about 10 drinks a week.
+[08:51] Doctor: Okay. Um, yeah, and, um,
+[08:57] Doctor: all right. And then briefly, could you tell me a little bit about your, uh, like diet and exercise?
+[09:02] Patient: Sure. Um, I try to eat healthy for dinner at least, but most of my lunches are, um, I, I eat out. Um, and then in terms of exercise, I try to exercise every
+[09:16] Patient: other day. I run for about half an hour.
+[09:21] Doctor: Okay. Oh, that's great that you've been, uh, working on the, the, um, activity and the diet as well. Um, so has anything like this ha-happened in your family before?
+[09:34] Patient: No.
+[09:35] Doctor: Okay. Has anybody in the family had a heart attack before?
+[09:40] Patient: Um, actually, yes. My father had a heart attack when he was 45.
+[09:46] Doctor: Okay. And, and anybody in the family have, uh, cholesterol problems?
+[09:53] Patient: Mm, I think my father did.
+[09:56] Doctor: I see. Okay. And how about anybody in the family have, uh, stroke?
+[10:01] Patient: No strokes.
+[10:03] Doctor: Okay. And then, um, any cancers in the family?
+[10:07] Patient: No.
+[10:08] Doctor: No. Okay. Um,
+[10:12] Doctor: is-- Was there anything else that you wanted to, um, tell me about today that, that I-- on, on history?
+[10:20] Patient: Uh, no, I don't think so. I think you asked me everything.
