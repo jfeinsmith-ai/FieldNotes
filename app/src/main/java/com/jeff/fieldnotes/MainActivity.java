@@ -856,7 +856,7 @@ public final class MainActivity extends Activity {
             LinearLayout actions = row();
             addSheetAction(actions, button("Cancel", false, picker::dismiss));
             Button create = button("Create summary", true, () -> {
-                int index = choices.getCheckedRadioButtonId() - 1;
+                int index = choices.indexOfChild(choices.findViewById(choices.getCheckedRadioButtonId()));
                 if (index >= 0) {
                     picker.dismiss();
                     startSummary(recording, transcript, prompts[index]);
