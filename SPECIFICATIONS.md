@@ -1,4 +1,27 @@
-# Shared Obsidian Tasks date rules (unreleased)
+# Fieldnotes 2.3.0 Specification
+
+**Status:** Built and signed on 2026-12-02. Galaxy verification is pending.  
+**Target:** Version 2.3.0, versionCode 17, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35.
+
+2.3.0 is the first release built from the GitHub repository. It installs over the 2.2.9 new-key build without uninstalling, because both are signed with the same key.
+
+## Changes since 2.2.9
+
+- **Doctor Visit Notes**, a third built-in summary prompt (details below).
+- **Shared Obsidian Tasks date rules** for To-do Voice Memo, Meeting Notes and Doctor Visit Notes: ➕ created dates, more 📅 due-date phrases, ⏫ for urgent wording, and `#needs-date` / `#verify-date` tags (details below).
+- **Meeting Notes sentence splits.** Initials and dotted abbreviations such as “U.S.” no longer cut a sentence, and “plan B. We will meet Friday.” no longer merges two commitments. Titles such as Mr. and Dr. stay with the name.
+- **Microphone permission check.** Recording checks RECORD_AUDIO before opening the microphone and shows the existing permission message if it is missing.
+- **Prompt picker.** The selected prompt is found by its position, fixing a lint error in the radio-button lookup.
+- **JVM test suite** of 113 tests for deadlines, task dates, checklists, action items, sentence splitting, Markdown export and keyterms.
+
+## Build and verification
+
+- `./gradlew test lint` on JDK 21, Gradle 8.9, AGP 8.7.3, Android SDK and Build Tools 35: 113 tests passed, lint 0 errors and 5 warnings.
+- `./gradlew assembleDebug` with `FIELDNOTES_SIGNING_KEYSTORE` and `FIELDNOTES_SIGNING_PASSWORD` set. APK Signature Scheme v2 verified; 16 KiB alignment passed.
+- **APK SHA-256:** `d926dfd84549b578ec60d8f884e29b0dfefb0d8d03242ac23044e7bfc4751e8e`
+- **Signing certificate SHA-256:** `3c19afa1cf037457ebf0654243fd826b6736e5ca71d97853580b475694ed72e6`, matching the 2.2.9 new-key APK.
+
+## Shared Obsidian Tasks date rules
 
 To-do Voice Memo, Meeting Notes and Doctor Visit Notes now share one resolver (`TaskDates`), resolved against the original local recording date. Each task ends with `[#needs-date] [#verify-date] [⏫] ➕ YYYY-MM-DD [📅 YYYY-MM-DD]`. Tags come before the emoji fields.
 
@@ -16,7 +39,7 @@ To-do Voice Memo, Meeting Notes and Doctor Visit Notes now share one resolver (`
 - When the recording date is unknown, relative wording stays in the task without a 📅 date.
 - Dates or fields the model wrote itself are replaced by the app's fields. Sharing a task drops these fields and keeps the due date as “Due YYYY-MM-DD”.
 
-# Doctor Visit Notes prompt (unreleased)
+## Doctor Visit Notes prompt
 
 A third built-in prompt, **Doctor Visit Notes**, appears in the summary prompt picker and in **⋮ → Regenerate summary**. It turns a speaker-labeled appointment transcript into a plain-language visit note with the frontmatter `type: visit-summary`, `date`, `provider`, `specialty`, `facility`, `patient`, `attendees`, `visit-type`, `next-appointment` and `tags: [health/visit]`, and the sections At a Glance through Glossary. Existing installs get the prompt the next time Prompts or the picker opens; it can be edited like the others.
 
@@ -34,7 +57,7 @@ Starting with the cloud build of 2.2.9, Fieldnotes is signed with a new key mana
 - Android treats this as a different signer, so the first install with the new key requires uninstalling the old app. Uninstalling deletes recordings, transcripts and summaries; export them first. Later releases install over it as usual.
 - Build: set `FIELDNOTES_SIGNING_KEYSTORE` to the keystore path and `FIELDNOTES_SIGNING_PASSWORD` to its password (alias `fieldnotes`, override with `FIELDNOTES_SIGNING_ALIAS`). Without a password variable, the legacy key defaults still apply. The key is excluded from the source.
 - Cloud build of 2.2.9 with the new key: `./gradlew assembleDebug` on JDK 21, Gradle 8.9, AGP 8.7.3, SDK and Build Tools 35. APK SHA-256 `0737c57dda8b00907a63da995e6820230066c7f714da4218aa89102c2e4b0c02`. APK Signature Scheme v2 verified; 16 KiB alignment passed.
-- The source has no host test suite (`src/test` is absent); earlier "host tests" were not committed. `lintDebug` reports 2 errors (MissingPermission in RecordingService, ResourceType in MainActivity).
+- At import, the source had no host test suite and `lintDebug` reported 2 errors. Both were fixed before 2.3.0.
 
 # Fieldnotes 2.2.9 Specification
 
