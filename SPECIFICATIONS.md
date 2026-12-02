@@ -1,6 +1,19 @@
+# Fieldnotes 2.3.2 Specification
+
+**Status:** Built and signed on 2026-12-02 after Jeff tested the 2.3.2-test build on his phone.  
+**Target:** Version 2.3.2, versionCode 19, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0 and 2.3.1, so it installs over them.
+
+## Changes since 2.3.1
+
+- **Cloud summaries with your own key.** Settings has a **Summaries** section: **On-device Qwen**, **Anthropic Claude** (default model `claude-opus-5-5`) or **OpenAI** (default model `gpt-6.2-astra`). The choice applies to every prompt, built-in or custom. Each cloud engine has **Add/Replace API key**, **Remove API key** and **Change model** (with **Use default**). Removing the key of the selected engine switches back to On-device. Picking a cloud engine with no key opens the key dialog. The prompt picker says which engine will write the summary.
+- **Keys are stored like the ElevenLabs key.** The same hidden, no-autofill, screenshot-blocked entry dialog; a separate AES-GCM key per service in the Android Keystore; ciphertext in the no-backup directory; never in exports, logs or the APK. The ElevenLabs key's alias and file are unchanged.
+- **What is sent.** The prompt, the recording date and the whole transcript go in one request with the same instructions the on-device model gets (no condensation), and the reply gets the same per-prompt formatting (Meeting Notes action items, To-do checklists, Doctor Visit Notes tasks and dates). Anthropic: Java SDK, streaming, effort high, refusal and out-of-room handling. OpenAI: Responses API with `store: false`. A bad key, unknown model, rate limit or lost connection shows a plain message.
+- **On-device visit checks.** When the provider never examines, assesses or plans, on-device Doctor Visit Notes replace exam, findings, orders, instructions, next steps and tasks with “Not covered in the recording.”
+- **Recall scoring.** Two simulated visits (ER low back pain, chest pain) are test fixtures. With OpenAI `gpt-6.2-astra`, Doctor Visit Notes and Meeting Notes both score 100% recall with no contradictions on each; on-device Qwen scores 75% (Visit) and 44% (Meeting Notes) on the first.
+
 # Fieldnotes 2.3.1 Specification
 
-**Status:** In development on 2026-12-02 from Jeff's 2.3.0 Galaxy test.  
+**Status:** Merged 2026-12-02; shipped as part of 2.3.2.  
 **Target:** Version 2.3.1, versionCode 18, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0, so it installs over it.
 
 ## Changes since 2.3.0

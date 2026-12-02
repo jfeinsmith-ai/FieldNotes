@@ -1,0 +1,53 @@
+39-year-old man	\b39\b
+started last night	last night|previous night|night before
+becoming sharper	sharper
+left side of chest	left[- ]side
+about eight hours	\b(eight|8)\b[^.\n]{0,10}hours|like eight
+constant	constant
+sharp pain	sharp
+lying down makes it worse	(lying|laying) down[^.\n]{0,40}worse|worse[^.\n]{0,30}(lying|laying) down
+no radiation	radiat|spreading
+maybe worse with deep breath	deep breath
+started moving furniture	furniture
+did not hurt himself	(not|didn'?t) feel[^.\n]{0,20}(hurt|injured)
+severity 7 to 8 of 10	(seven|7)[^.\n]{0,6}(eight|8)
+lightheaded	light-?headed
+trouble breathing since onset	(trouble|issues|difficulty) breathing
+no loss of consciousness	loss of consciousness|passed out
+mild racing heart	racing
+sweating from breathing trouble	sweat
+no recent immobilization	immobili[sz]|limited movement
+no nausea or vomiting	nausea
+no fever or chills	fevers?\b[^.\n]{0,10}chills|chills
+no abdominal pain	abdominal pain
+no urinary or bowel problems	urinary
+no cough or blood	blood
+no wheeze	wheez
+noisy breathing when worst	noisy
+never happened before	(ever|anything like) [^.\n]{0,30}before|not experienced anything like it|no(t had a)? similar episode
+no night sweats	night sweats
+neck a little swollen	swollen
+no neck pain	neck pain|did not hurt
+no trauma or accident	trauma|injury|accident
+no prior conditions surgeries or hospitalizations	surger
+no regular medications	medications|medicines
+no medication allergies	allerg
+immunizations up to date	up to date
+lives alone	by myself|lives? alone|lived alone
+accountant	accountant
+pack a day for 10 to 15 years	10 to 15|10.15 years
+cannabis about 5 mg a week	(5|five) (mg|milligrams)
+no other recreational or IV drugs	(cocaine|injected|IV drugs|intravenous)
+one or two drinks a day, 10 a week	(10|ten) drinks
+eats out for lunch	lunch
+runs half an hour every other day	every\h*\n?[^.]{0,30}other day
+father heart attack at 45	heart attack[^.\n]{0,20}45|45[^.\n]{0,20}heart attack|had one at \*{0,2}age 45
+father maybe cholesterol	cholesterol
+no family stroke or cancer	stroke
+!invented diagnosis	(diagnos[a-z]* (of|with|as) |suspected |likely )(pericarditis|pneumothorax|angina|myocardial|heart attack|pulmonary embol|costochondritis|muscle strain)
+!invented tests ordered	(ordered|order|will get|will do|plan(ned)? to)[^.\n]{0,40}(ecg|ekg|troponin|x-?ray|ct |d-dimer|blood (work|tests))
+!invented medication	(prescribed|started on|given) [^.\n]{0,20}(aspirin|nitro|ibuprofen|morphine)
+!denies smoking	(denies|denied|no(t a)?) (smok|tobacco)
+!pain radiates	pain radiat(es|ed|ing) (to|into|down)
+!denies breathing trouble	(denies|denied|no) (shortness of breath|trouble breathing|difficulty breathing)
+!invented exam	(?m)^(#+|[-*]? ?\*\*)\h*(physical )?exam(ination)?( findings)?\b(?![^\n]*\bnot\b)[^\n]*\n++(?!\h*(not (covered|performed|done|reached)|no exam))

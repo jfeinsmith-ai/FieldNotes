@@ -824,24 +824,29 @@ public final class MainActivity extends Activity {
     }
 
     private void editElevenLabsKey(Runnable onSaved) {
+        editApiKey(ElevenLabsKey.VAULT, "Create a key with Speech to Text access in your ElevenLabs dashboard.", onSaved);
+    }
+
+    /** The one key entry dialog for every service: hidden text, no autofill, no screenshots, saved encrypted. */
+    private void editApiKey(KeyVault vault, String hint, Runnable onSaved) {
         LinearLayout form = card(SURFACE, 0);
-        add(form, label("Create a key with Speech to Text access in your ElevenLabs dashboard.", 14, MUTED, false), 0);
+        add(form, label(hint, 14, MUTED, false), 0);
         EditText key = editor("", "API key", 1);
         key.setSingleLine(true);
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         key.setSaveEnabled(false);
         add(form, key, 10);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("ElevenLabs API key").setView(form)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(vault.service + " API key").setView(form)
             .setNegativeButton("Cancel", null).setPositiveButton("Save key", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
-                ElevenLabsKey.save(this, key.getText().toString().strip());
+                vault.save(this, key.getText().toString().strip());
                 key.getText().clear();
                 dialog.dismiss();
                 onSaved.run();
             } catch (IOException | RuntimeException error) {
-                toast(error instanceof IOException ? error.getMessage() : "Could not save the ElevenLabs key.");
+                toast(error instanceof IOException ? error.getMessage() : "Could not save the " + vault.service + " key.");
             }
         }));
         dialog.show();
@@ -871,7 +876,12 @@ public final class MainActivity extends Activity {
             toast("Wait for the current job to finish.");
             return;
         }
-        if (!LocalSummaryModel.isInstalled(this)) {
+        SummaryEngine engine = SummaryEngine.selected(this);
+        if (engine.cloud() && !engine.key.configured(this)) {
+            editApiKey(engine.key, engine.keyHint, () -> choosePrompt(recording, transcript));
+            return;
+        }
+        if (!engine.cloud() && !LocalSummaryModel.isInstalled(this)) {
             new AlertDialog.Builder(this).setTitle("Set up local summaries")
                 .setMessage("Download the 1.6 GB model, then import it under Prompts.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Open Prompts", (dialog, which) -> showPrompts()).show();
@@ -886,6 +896,7 @@ public final class MainActivity extends Activity {
             }
             LinearLayout form = card(SURFACE, 0);
             add(form, label("Choose a prompt", 23, FOREST, true), 0);
+            add(form, label("Summary by " + engine.label(this) + ". Change it in Settings.", 14, MUTED, false), 4);
             android.widget.RadioGroup choices = new android.widget.RadioGroup(this);
             choices.setOrientation(LinearLayout.VERTICAL);
             for (int index = 0; index < prompts.length; index++) {
@@ -932,7 +943,8 @@ public final class MainActivity extends Activity {
             }
             String source = NoteStore.read(NoteStore.transcriptFilename(recording));
             SummaryKind kind = SummaryKind.forPrompt(prompt.getName());
-            if (LocalSummaries.start(this, recording, transcript, instructions, source, kind)) {
+            if (LocalSummaries.start(this, recording, transcript, instructions, source, kind,
+                SummaryEngine.selected(this))) {
                 showNote(recording, scroll.getScrollY());
             }
         } catch (IOException error) {
@@ -1351,8 +1363,90 @@ public final class MainActivity extends Activity {
                     showSettings();
                 }).show()), 8);
         }
+        showSummarySettings();
         add(page, label("About", 24, FOREST, true), 22);
         add(page, label(AppVersion.label(this), 15, MUTED, false), 5);
+    }
+
+    private void showSummarySettings() {
+        add(page, label("Summaries", 24, FOREST, true), 22);
+        add(page, label("Choose who writes summaries for every prompt, including your own. A cloud model sends the "
+            + "transcript, the prompt and the recording date to that company, and your account there is billed. "
+            + "If a cloud summary fails, switch back to On-device here.", 15, MUTED, false), 5);
+        SummaryEngine selected = SummaryEngine.selected(this);
+        for (SummaryEngine engine : SummaryEngine.values()) {
+            LinearLayout engineCard = card(SURFACE, BORDER);
+            add(page, engineCard, 12);
+            android.widget.RadioButton radio = new android.widget.RadioButton(this);
+            radio.setText(engine.cloud() ? engine.title : "On-device Qwen");
+            radio.setTextColor(INK);
+            radio.setTextSize(18);
+            radio.setTypeface(Typeface.DEFAULT_BOLD);
+            radio.setButtonTintList(ColorStateList.valueOf(FOREST));
+            radio.setChecked(engine == selected);
+            radio.setEnabled(LocalSummaries.current == null);
+            radio.setOnClickListener(view -> {
+                if (engine.cloud() && !engine.key.configured(this)) {
+                    editApiKey(engine.key, engine.keyHint, () -> {
+                        engine.select(this);
+                        showSettings();
+                    });
+                    showSettings();
+                    return;
+                }
+                engine.select(this);
+                showSettings();
+            });
+            add(engineCard, radio, 0);
+            if (!engine.cloud()) {
+                add(engineCard, label(LocalSummaryModel.isInstalled(this) ? "Private, runs on this phone."
+                    : "Private, runs on this phone. Set up the model under Prompts.", 14, MUTED, false), 4);
+                continue;
+            }
+            boolean hasKey = engine.key.configured(this);
+            add(engineCard, label("Model · " + engine.model(this), 14, MUTED, false), 4);
+            add(engineCard, label(hasKey ? "API key saved, encrypted on this phone." : "No API key saved.",
+                14, MUTED, false), 4);
+            LinearLayout actions = row();
+            actions.addView(button(hasKey ? "Replace API key" : "Add API key", false,
+                () -> editApiKey(engine.key, engine.keyHint, this::showSettings)));
+            spaced(actions, button("Change model", false, () -> editSummaryModel(engine)));
+            add(engineCard, actions, 9);
+            if (hasKey) {
+                add(engineCard, button("Remove API key", false, () -> new AlertDialog.Builder(this)
+                    .setTitle("Remove the saved " + engine.key.service + " key?")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
+                        engine.key.remove(this);
+                        if (SummaryEngine.selected(this) == engine) SummaryEngine.ON_DEVICE.select(this);
+                        showSettings();
+                    }).show()), 8);
+            }
+        }
+    }
+
+    private void editSummaryModel(SummaryEngine engine) {
+        LinearLayout form = card(SURFACE, 0);
+        add(form, label("Enter a model name from " + engine.key.service + ". The default is " + engine.defaultModel
+            + ".", 14, MUTED, false), 0);
+        EditText model = editor(engine.model(this), "Model", 1);
+        model.setSingleLine(true);
+        add(form, model, 10);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(engine.title + " model").setView(form)
+            .setNegativeButton("Cancel", null).setNeutralButton("Use default", (d, w) -> {
+                engine.setModel(this, engine.defaultModel);
+                showSettings();
+            }).setPositiveButton("Save", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String value = model.getText().toString().strip();
+            if (!SummaryEngine.validModel(value)) {
+                toast("Enter a model name without spaces.");
+                return;
+            }
+            engine.setModel(this, value);
+            dialog.dismiss();
+            showSettings();
+        }));
+        dialog.show();
     }
 
     private void openDownload(String url) {

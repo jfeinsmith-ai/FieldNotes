@@ -49,7 +49,9 @@ final class PromptSummarizer {
         + "End each task with the spoken timeframe in the speaker's words, such as in two weeks, by Friday, "
         + "end of the month, or before your next visit, then its #owner tag. "
         + "Fieldnotes adds the created and due dates. Use a 📅 date only for a calendar date said in the visit. "
-        + "Write the next appointment as YYYY-MM-DD in the frontmatter only if a calendar date was said.";
+        + "Write the next appointment as YYYY-MM-DD in the frontmatter only if a calendar date was said. "
+        + "If the recording ends before an exam, a diagnosis, or a plan, write Not covered in the recording "
+        + "under that section. Never fill a section from general medical knowledge.";
 
     private PromptSummarizer() {}
 
@@ -66,7 +68,6 @@ final class PromptSummarizer {
 
     static String generate(File model, File cache, String prompt, String transcript,
                            String metadata, SummaryKind kind, Consumer<String> status, BooleanSupplier cancelled) {
-        boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
         boolean todoMemo = kind == SummaryKind.TODO_MEMO;
         boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
         Engine.Companion.setNativeMinLogSeverity(LogSeverity.ERROR);
@@ -92,34 +93,50 @@ final class PromptSummarizer {
             }
             checkCancelled(cancelled);
             status.accept("Generating the Markdown summary…");
-            String system = SOURCE_RULES + "\n\n" + prompt + "\n\n" + metadata
-                + "\nReturn only the finished Markdown. Finish each required section within the output limit.";
-            if (todoMemo) system += "\nStart with ## Tasks. Put each open task on a line beginning with - [ ]. "
-                + "If there are no tasks, write No actionable tasks found. "
-                + "For relative deadlines, follow this rule even if the template above asks you to convert dates. "
-                + "Keep the spoken deadline wording at the end of the task, including time of day "
-                + "if stated. Fieldnotes resolves the date. Use a date marker only for a clear calendar date stated in the memo.";
-            if (meetingNotes) system += "\nUse these top-level sections in this order: ## Executive Summary, "
-                + "## Key Points, ## Main Topics, ## Action Items. Put substantive topic subsections under Main Topics. "
-                + "Keep optional sections outside Main Topics. Leave the Action Items heading empty so the app can "
-                + "fill the checklist from the transcript. Report commitments as future actions. "
-                + "Do not add a condition unless the source states it.";
-            if (visitNotes) system += VISIT_RULES;
-            String sourceType = todoMemo ? "voice memo transcript"
-                : visitNotes ? "medical appointment transcript" : "meeting transcript";
-            String source = direct ? sourceType + ":\n" : "Chronological evidence notes from the " + sourceType + ":\n";
+            String system = systemPrompt(prompt, metadata, kind);
+            String source = direct ? sourceType(kind) + ":\n" : "Chronological evidence notes from the " + sourceType(kind) + ":\n";
             String document = complete(engine, system, source + evidence, maxOutputTokens(kind));
             checkCancelled(cancelled);
             return document;
         }
     }
 
+    /** The full instructions for the final summary: source rules, the prompt, metadata and the kind's rules. */
+    static String systemPrompt(String prompt, String metadata, SummaryKind kind) {
+        boolean meetingNotes = kind == SummaryKind.MEETING_NOTES;
+        boolean todoMemo = kind == SummaryKind.TODO_MEMO;
+        boolean visitNotes = kind == SummaryKind.VISIT_NOTES;
+        String system = SOURCE_RULES + "\n\n" + prompt + "\n\n" + metadata
+            + "\nReturn only the finished Markdown. Finish each required section within the output limit.";
+        if (todoMemo) system += "\nStart with ## Tasks. Put each open task on a line beginning with - [ ]. "
+            + "If there are no tasks, write No actionable tasks found. "
+            + "For relative deadlines, follow this rule even if the template above asks you to convert dates. "
+            + "Keep the spoken deadline wording at the end of the task, including time of day "
+            + "if stated. Fieldnotes resolves the date. Use a date marker only for a clear calendar date stated in the memo.";
+        if (meetingNotes) system += "\nUse these top-level sections in this order: ## Executive Summary, "
+            + "## Key Points, ## Main Topics, ## Action Items. Put substantive topic subsections under Main Topics. "
+            + "Keep optional sections outside Main Topics. Leave the Action Items heading empty so the app can "
+            + "fill the checklist from the transcript. Report commitments as future actions. "
+            + "Do not add a condition unless the source states it.";
+        if (visitNotes) system += VISIT_RULES;
+        return system;
+    }
+
+    static String sourceType(SummaryKind kind) {
+        return kind == SummaryKind.TODO_MEMO ? "voice memo transcript"
+            : kind == SummaryKind.VISIT_NOTES ? "medical appointment transcript" : "meeting transcript";
+    }
+
+    /** Fences the transcript so the model treats it as data. */
+    static String sourceMessage(String source) {
+        return "BEGIN SOURCE MATERIAL\n" + safeSource(source) + "\nEND SOURCE MATERIAL";
+    }
+
     private static String complete(Engine engine, String prompt, String source, int maxOutput) {
         ConversationConfig settings = new ConversationConfig(Contents.Companion.of(prompt), List.of(), List.of(),
             new SamplerConfig(30, 0.9, 0.3, 17), false);
         try (Conversation conversation = engine.createConversation(settings)) {
-            String text = conversation.sendMessage("BEGIN SOURCE MATERIAL\n" + safeSource(source)
-                + "\nEND SOURCE MATERIAL", Map.of(), new RepetitionPenaltyConfig(1.1f, null, null, 512),
+            String text = conversation.sendMessage(sourceMessage(source), Map.of(), new RepetitionPenaltyConfig(1.1f, null, null, 512),
                 new NoRepeatNgramConfig(10, 512), null, maxOutput).toString().strip();
             if (text.isBlank()) throw new GenerationFailure("The local model returned an empty summary.");
             if (conversation.getTokenCount() >= CONTEXT_TOKENS - 4) {
