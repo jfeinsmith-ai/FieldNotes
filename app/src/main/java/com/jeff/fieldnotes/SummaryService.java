@@ -39,21 +39,28 @@ public final class SummaryService extends Service {
             if (job == null) stopSelf(startId);
             return START_NOT_STICKY;
         }
+        try {
+            startForeground(NOTIFICATION, notification(pending.message()), foregroundType(pending.engine));
+        } catch (RuntimeException refused) {
+            // Android refused the foreground service (for example, a daily time limit). Stop the service now so
+            // the start request isn't left unmet, and write the summary on a plain thread while the app is open.
+            new Thread(() -> pending.run(getApplicationContext()), "local-summary").start();
+            if (job == null) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         job = pending;
         shown = pending.message();
-        try {
-            startForeground(NOTIFICATION, notification(shown), foregroundType(pending.engine));
-        } catch (RuntimeException error) {
-            // Android refused the foreground service; the summary still runs while the app is open.
-        }
+        handler.removeCallbacks(refresh);
         handler.post(refresh);
         new Thread(() -> {
             try {
                 pending.run(getApplicationContext());
             } finally {
                 handler.post(() -> {
-                    handler.removeCallbacks(refresh);
-                    if (job == pending) job = null;
+                    if (job == pending) {
+                        job = null;
+                        handler.removeCallbacks(refresh);
+                    }
                     stopSelf(startId);
                 });
             }

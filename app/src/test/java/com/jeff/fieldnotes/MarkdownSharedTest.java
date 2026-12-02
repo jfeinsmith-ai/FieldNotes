@@ -55,5 +55,7 @@ public class MarkdownSharedTest {
             TaskMarkdown.fromModel("## Tasks\n- [ ] File it within 2000000000 business days", DEC_1));
         assertEquals("## Tasks\n\n- [ ] Check back in 999 days ➕ 2026-12-01 📅 2029-08-26",
             TaskMarkdown.fromModel("## Tasks\n- [ ] Check back in 999 days", DEC_1));
+        assertEquals("## Tasks\n\n- [ ] Pay invoice 4400 by the end of the month, due in 2025 days ➕ 2026-12-01 📅 2026-12-31",
+            TaskMarkdown.fromModel("## Tasks\n- [ ] Pay invoice 4400 by the end of the month, due in 2025 days", DEC_1));
     }
 }
