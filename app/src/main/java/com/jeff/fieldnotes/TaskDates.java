@@ -121,7 +121,10 @@ final class TaskDates {
             due = recordingDate == null ? null : relativeDue(relative, recordingDate);
         } else if (matchesPhrase(description)) {
             resolved = true;
-            if (amountTooLarge(description)) verify = true;
+            // Only an "in N days" deadline can be implausibly long; month-end and next-visit wording still resolve.
+            boolean amountOnly = !END_OF_MONTH.matcher(description).find()
+                && !BEFORE_NEXT_VISIT.matcher(description).find();
+            if (amountOnly && amountTooLarge(description)) verify = true;
             else due = phraseDue(description, recordingDate, nextVisit);
         }
         if (URGENT.matcher(description).find()) {
