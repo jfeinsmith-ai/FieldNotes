@@ -22,15 +22,6 @@
             </intent-filter>
         </activity>
         <service android:name=".RecordingService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection" />
-        <service android:name=".CallRecorderAccessibility" android:exported="false"
-            android:label="@string/call_recorder_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice"
-                android:resource="@xml/call_recorder_accessibility" />
-        </service>
         <service android:name=".CloudTranscriptionService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".SummaryService" android:exported="false" android:foregroundServiceType="dataSync|specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
