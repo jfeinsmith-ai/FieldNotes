@@ -1,3 +1,30 @@
+# Fieldnotes 2.3.2 Specification
+
+**Status:** Built and signed on 2026-12-02 after Jeff tested the 2.3.2-test build on his phone.  
+**Target:** Version 2.3.2, versionCode 19, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0 and 2.3.1, so it installs over them.
+
+## Changes since 2.3.1
+
+- **Cloud summaries with your own key.** Settings has a **Summaries** section: **On-device Qwen**, **Anthropic Claude** (default model `claude-opus-5-5`) or **OpenAI** (default model `gpt-6.2-astra`). The choice applies to every prompt, built-in or custom. Each cloud engine has **Add/Replace API key**, **Remove API key** and **Change model** (with **Use default**). Removing the key of the selected engine switches back to On-device. Picking a cloud engine with no key opens the key dialog. The prompt picker says which engine will write the summary.
+- **Keys are stored like the ElevenLabs key.** The same hidden, no-autofill, screenshot-blocked entry dialog; a separate AES-GCM key per service in the Android Keystore; ciphertext in the no-backup directory; never in exports, logs or the APK. The ElevenLabs key's alias and file are unchanged.
+- **What is sent.** The prompt, the recording date and the whole transcript go in one request with the same instructions the on-device model gets (no condensation), and the reply gets the same per-prompt formatting (Meeting Notes action items, To-do checklists, Doctor Visit Notes tasks and dates). Anthropic: Java SDK, streaming, effort high, refusal and out-of-room handling. OpenAI: Responses API with `store: false`. A bad key, unknown model, rate limit or lost connection shows a plain message.
+- **On-device visit checks.** When the provider never examines, assesses or plans, on-device Doctor Visit Notes replace exam, findings, orders, instructions, next steps and tasks with “Not covered in the recording.”
+- **Recall scoring.** Two simulated visits (ER low back pain, chest pain) are test fixtures. With OpenAI `gpt-6.2-astra`, Doctor Visit Notes and Meeting Notes both score 100% recall with no contradictions on each; on-device Qwen scores 75% (Visit) and 44% (Meeting Notes) on the first.
+
+# Fieldnotes 2.3.1 Specification
+
+**Status:** Merged 2026-12-02; shipped as part of 2.3.2.  
+**Target:** Version 2.3.1, versionCode 18, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0, so it installs over it.
+
+## Changes since 2.3.0
+
+- **Import audio: WAV, MP3 and M4A.** The home screen button is now **Import audio**. A Fieldnotes WAV is copied as before. Any other WAV, MP3, M4A/AAC (and other formats the phone can decode) is decoded with Android MediaCodec, mixed to mono and resampled to 16 kHz 16-bit WAV, the format both engines read. When the file's metadata has a full creation date and time (MP4/M4A `creation_time`), the recording uses that as its entry time, is labeled **Recorded (imported)**, and relative task dates resolve against it. Otherwise it is labeled **Imported** with the import time, as before.
+- **Version in Settings.** Settings ends with an **About** section showing `Fieldnotes <versionName> (build <versionCode>)` from the installed package.
+- **Share on every task.** Every checkbox task in any summary (To-do Voice Memo, Meeting Notes action items, Doctor Visit Notes tasks, custom prompts) has a **Share** button. The shared text is the same `text/plain` format as before: the task without Obsidian Tasks fields (➕, 📅, ⏫, `#needs-date`, `#verify-date`) or transcript source markers, plus a separate `Due YYYY-MM-DD` line when it has a valid due date. Other tags such as `#owner/patient` are kept.
+- **ElevenLabs is the default transcription engine.** Settings has a **Transcription engine** choice: **ElevenLabs Cloud (default)** or **On-device**. **Transcribe audio** uses the chosen engine; the note page says which one it will use and offers the other engine (and ElevenLabs with keywords) as secondary buttons. **Re-transcribe audio** lists the chosen engine first.
+- **No key, no silent failure.** If ElevenLabs is the engine but no API key is saved, Settings says so in red, the note page says the transcript will be made on the phone, and **Transcribe audio** transcribes on device and leaves a visible notice on the recording.
+- **Visible fallback on ElevenLabs limits.** When ElevenLabs answers with a usage limit (HTTP 402 or 429, or an error status mentioning quota, credits, limit or concurrency, such as `quota_exceeded` on HTTP 401), Fieldnotes transcribes the same recording on the phone with the selected on-device model in the same foreground job. The status line, notification and toast say so, and a **Transcription notice** card on the recording explains why (for example “ElevenLabs hit a usage limit (quota exceeded, HTTP 401), so this recording was transcribed on your phone with Small English instead.”) until dismissed or the next transcription. A bad key, a rejected file or a network failure still shows its own error and does not fall back. Only the short error status is read from the response; bodies are never logged or shown.
+
 # Fieldnotes 2.3.0 Specification
 
 **Status:** Built and signed on 2026-12-02. Galaxy verification is pending.  

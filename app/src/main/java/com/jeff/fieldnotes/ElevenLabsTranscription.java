@@ -104,7 +104,7 @@ final class ElevenLabsTranscription {
             checkCancelled();
             status.accept("Transcribing on ElevenLabs…");
             int response = http.getResponseCode();
-            if (response != 200) throw new Rejected(errorMessage(response));
+            if (response != 200) throw rejection(response, errorStatus(http));
             try (JsonReader json = new JsonReader(new InputStreamReader(http.getInputStream(), StandardCharsets.UTF_8))) {
                 return readTranscript(json, speakers);
             }
@@ -135,10 +135,57 @@ final class ElevenLabsTranscription {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
-    static final class Rejected extends IOException {
+    static class Rejected extends IOException {
         Rejected(String message) {
             super(message);
         }
+    }
+
+    /**
+     * A usage, quota or rate limit on the ElevenLabs account. Fieldnotes falls back to on-device transcription
+     * and tells the user why.
+     */
+    static final class UsageLimit extends Rejected {
+        final String reason;
+
+        UsageLimit(String reason) {
+            super("ElevenLabs hit a usage limit (" + reason + ").");
+            this.reason = reason;
+        }
+    }
+
+    private static final java.util.regex.Pattern ERROR_STATUS =
+        java.util.regex.Pattern.compile("\"status\"\\s*:\\s*\"([A-Za-z0-9_.-]{1,64})\"");
+
+    /** The machine-readable status in an ElevenLabs error body ({"detail":{"status":"quota_exceeded",...}}). */
+    static String errorStatus(String body) {
+        if (body == null) return "";
+        java.util.regex.Matcher status = ERROR_STATUS.matcher(body);
+        return status.find() ? status.group(1).toLowerCase(java.util.Locale.ROOT) : "";
+    }
+
+    private static String errorStatus(HttpURLConnection http) {
+        try (java.io.InputStream error = http.getErrorStream()) {
+            if (error == null) return "";
+            // Only the short status code is kept; the body is never logged or shown.
+            return errorStatus(new String(error.readNBytes(8192), StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException ignored) {
+            return "";
+        }
+    }
+
+    /** True for credit, quota, token and rate limits; false for a bad key, bad audio or a server error. */
+    static boolean isUsageLimit(int http, String status) {
+        if (http == 402 || http == 429) return true;
+        return status.contains("quota") || status.contains("credit") || status.contains("limit")
+            || status.contains("concurrent") || status.contains("payment_required");
+    }
+
+    static Rejected rejection(int http, String status) {
+        if (isUsageLimit(http, status)) {
+            return new UsageLimit(status.isEmpty() ? "HTTP " + http : status.replace('_', ' ') + ", HTTP " + http);
+        }
+        return new Rejected(errorMessage(http));
     }
 
     private static String errorMessage(int status) {

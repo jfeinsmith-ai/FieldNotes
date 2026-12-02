@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
     private static final int MINT = 0xffdeebe0;
     private static final int BORDER = 0xffd6e2d8;
     private static final int RED = 0xff9b322c;
+    private static final int AMBER = 0xffc98a1c;
     private static final int MIC_PERMISSION = 21;
     private static final int NOTIFICATION_PERMISSION = 22;
     private static final int IMPORT_PROMPT = 31;
@@ -229,8 +230,10 @@ public final class MainActivity extends Activity {
 
         LinearLayout recordingsHeader = row();
         recordingsHeader.addView(label("Recordings", 22, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
-        recordingsHeader.addView(button("Import Fieldnotes WAV", false, () -> {
-            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*")
+        recordingsHeader.addView(button("Import audio", false, () -> {
+            // M4A files sometimes report video/mp4 even with only an audio track.
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/mp4", "application/ogg"})
                 .addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(picker, IMPORT_WAV);
         }));
@@ -455,11 +458,14 @@ public final class MainActivity extends Activity {
                                 .filter(choice -> choice.title.equals(transcript.model) && choice.installed(this))
                                 .findFirst().orElseGet(() -> SpeechModels.selected(this));
                             if (!openPendingPreview(recording)) {
+                                boolean cloudFirst = TranscriptionEngine.selected(this) == TranscriptionEngine.ELEVENLABS;
+                                String device = "On-device · " + model.title;
                                 new AlertDialog.Builder(this).setTitle("Transcription engine")
-                                    .setItems(new String[]{"On-device · " + model.title, "ElevenLabs Cloud"},
+                                    .setItems(cloudFirst ? new String[]{"ElevenLabs Cloud", device}
+                                            : new String[]{device, "ElevenLabs Cloud"},
                                         (dialog, choice) -> {
-                                            if (choice == 0) reviewOrStartTranscription(recording, model);
-                                            else showCloudOptions(recording);
+                                            if ((choice == 0) == cloudFirst) showCloudOptions(recording);
+                                            else reviewOrStartTranscription(recording, model);
                                         }).setNegativeButton("Cancel", null).show();
                             }
                             return true;
@@ -489,6 +495,18 @@ public final class MainActivity extends Activity {
                 spaced(summaryHeader, button("Export .md", true, () -> exportSummary(recording)));
             }
             add(page, summaryHeader, 23);
+            String notice = NoteStore.read(NoteStore.transcriptionNotice(recording)).strip();
+            if (!notice.isEmpty()) {
+                LinearLayout noticeCard = card(SURFACE, AMBER);
+                add(page, noticeCard, 10);
+                add(noticeCard, label("Transcription notice", 16, INK, true), 0);
+                add(noticeCard, label(notice, 15, INK, false), 4);
+                Button dismiss = button("Dismiss", false, () -> {
+                    Transcription.clearNotice(recording);
+                    showNote(recording, scroll.getScrollY());
+                });
+                noticeCard.addView(dismiss, new LinearLayout.LayoutParams(-2, -2));
+            }
 
             if (transcribing || generating || summary.isBlank()) {
                 LinearLayout status = card(SURFACE, BORDER);
@@ -505,15 +523,28 @@ public final class MainActivity extends Activity {
                 } else if (transcript.turns.isEmpty()) {
                     android.widget.Switch separate = separateSpeakersSwitch();
                     add(status, separate, 0);
+                    TranscriptionEngine engine = TranscriptionEngine.selected(this);
+                    boolean hasKey = ElevenLabsKey.configured(this);
+                    String using = TranscriptionEngine.effective(engine, hasKey) == TranscriptionEngine.ELEVENLABS
+                        ? "Uses ElevenLabs Cloud."
+                        : engine == TranscriptionEngine.ELEVENLABS
+                        ? "No ElevenLabs key saved, so this uses " + SpeechModels.selected(this).title + " on this phone."
+                        : "Uses " + SpeechModels.selected(this).title + " on this phone.";
+                    add(status, label(using, 14, MUTED, false), 8);
                     transcribeButton = button("Transcribe audio", true,
-                        () -> {
+                        () -> transcribeWithDefault(recording, separate.isChecked()));
+                    transcribeButton.setEnabled(!jobsBusy());
+                    add(status, transcribeButton, 10);
+                    if (engine == TranscriptionEngine.ELEVENLABS) {
+                        add(status, button("ElevenLabs with keywords", false, () -> showCloudOptions(recording)), 8);
+                        add(status, button("Transcribe on this phone instead", false, () -> {
                             if (!openPendingPreview(recording)) {
                                 startTranscription(recording, SpeechModels.selected(this), false, separate.isChecked());
                             }
-                        });
-                    transcribeButton.setEnabled(!jobsBusy());
-                    add(status, transcribeButton, 10);
-                    add(status, button("ElevenLabs Cloud", false, () -> showCloudOptions(recording)), 8);
+                        }), 8);
+                    } else {
+                        add(status, button("ElevenLabs Cloud", false, () -> showCloudOptions(recording)), 8);
+                    }
                 } else {
                     add(status, label("Transcript ready.", 17, INK, true), 0);
                     summaryButton = button("Create summary", true, () -> choosePrompt(recording, transcript));
@@ -544,7 +575,6 @@ public final class MainActivity extends Activity {
     private void renderSummary(File recording, String markdown, Transcript transcript) {
         LinearLayout rendered = card(SURFACE, BORDER);
         add(page, rendered, 10);
-        boolean voiceMemo = TaskMarkdown.isSavedChecklist(markdown);
         String[] lines = SummaryMarkdown.body(markdown).replaceFirst("^# [^\\r\\n]+\\R", "").split("\\R", -1);
         for (int i = 0; i < lines.length; i++) {
             String raw = lines[i].strip();
@@ -580,16 +610,13 @@ public final class MainActivity extends Activity {
                         toast("Could not save the action item.");
                     }
                 });
-                if (voiceMemo) {
-                    LinearLayout taskRow = row();
-                    taskRow.addView(task, new LinearLayout.LayoutParams(0, -2, 1));
-                    Button share = button("Share", false, () -> shareTask(task.getText().toString()));
-                    share.setContentDescription("Share task: " + task.getText());
-                    spaced(taskRow, share);
-                    add(rendered, taskRow, 6);
-                } else {
-                    add(rendered, task, 6);
-                }
+                // Every checkbox task gets Share, whichever template wrote it.
+                LinearLayout taskRow = row();
+                taskRow.addView(task, new LinearLayout.LayoutParams(0, -2, 1));
+                Button share = button("Share", false, () -> shareTask(task.getText().toString()));
+                share.setContentDescription("Share task: " + task.getText());
+                spaced(taskRow, share);
+                add(rendered, taskRow, 6);
                 if (source >= 0 && transcript.turns.get(source).startMs >= 0) {
                     String time = Transcript.timestamp(transcript.turns.get(source).startMs);
                     Button viewSource = button(time + " · View source", false, () -> openTranscript(recording, source));
@@ -710,6 +737,28 @@ public final class MainActivity extends Activity {
         if (jobsBusy()) return;
         if (Transcription.start(this, recording, model, preview, separateSpeakers)) {
             wasTranscribing = true;
+            showNote(recording, scroll.getScrollY());
+        }
+    }
+
+    /** "Transcribe audio": ElevenLabs by default, on-device when chosen in Settings or when no key is saved. */
+    private void transcribeWithDefault(File recording, boolean separateSpeakers) {
+        if (jobsBusy() || openPendingPreview(recording)) return;
+        TranscriptionEngine engine = TranscriptionEngine.selected(this);
+        if (TranscriptionEngine.effective(engine, ElevenLabsKey.configured(this)) == TranscriptionEngine.ELEVENLABS) {
+            if (Transcription.startCloud(this, recording, separateSpeakers, java.util.List.of())) {
+                wasTranscribing = true;
+                showNote(recording, scroll.getScrollY());
+            } else {
+                toast(Transcription.message);
+            }
+            return;
+        }
+        SpeechModels model = SpeechModels.selected(this);
+        startTranscription(recording, model, false, separateSpeakers);
+        if (engine == TranscriptionEngine.ELEVENLABS && recording.equals(Transcription.current)) {
+            Transcription.saveNotice(recording, TranscriptionEngine.noKeyNotice(model.title));
+            toast("No ElevenLabs key saved. Transcribing on this phone.");
             showNote(recording, scroll.getScrollY());
         }
     }
@@ -1225,8 +1274,36 @@ public final class MainActivity extends Activity {
             if (note != null) showNote(note, summaryPosition);
             else showHome();
         });
-        add(page, label("Transcription model", 29, FOREST, true), 20);
-        add(page, label("Choose the model for new transcripts.", 16, MUTED, false), 6);
+        add(page, label("Transcription engine", 29, FOREST, true), 20);
+        add(page, label("Used by Transcribe audio. If ElevenLabs hits a usage limit, Fieldnotes switches to "
+            + "on-device transcription and tells you.", 16, MUTED, false), 6);
+        TranscriptionEngine engine = TranscriptionEngine.selected(this);
+        boolean keySaved = ElevenLabsKey.configured(this);
+        for (TranscriptionEngine choice : TranscriptionEngine.values()) {
+            LinearLayout engineCard = card(SURFACE, BORDER);
+            add(page, engineCard, 12);
+            android.widget.RadioButton radio = new android.widget.RadioButton(this);
+            radio.setText(choice == TranscriptionEngine.ELEVENLABS ? choice.title + " (default)" : choice.title);
+            radio.setTextColor(INK);
+            radio.setTextSize(18);
+            radio.setTypeface(Typeface.DEFAULT_BOLD);
+            radio.setButtonTintList(ColorStateList.valueOf(FOREST));
+            radio.setChecked(choice == engine);
+            radio.setOnClickListener(view -> {
+                choice.select(this);
+                showSettings();
+            });
+            add(engineCard, radio, 0);
+            String detail = choice == TranscriptionEngine.ON_DEVICE
+                ? "Private and offline, using the model below."
+                : keySaved ? "Sends recordings to ElevenLabs with your API key."
+                : "No API key saved yet. Until you add one below, Fieldnotes transcribes on this phone.";
+            add(engineCard, label(detail, 14, choice == TranscriptionEngine.ELEVENLABS && !keySaved ? RED : MUTED,
+                false), 4);
+        }
+
+        add(page, label("On-device model", 24, FOREST, true), 22);
+        add(page, label("Choose the model for on-device transcripts.", 15, MUTED, false), 5);
         speechStatus = label(speechModelMessage, 14, MUTED, false);
         if (!speechModelMessage.isBlank()) add(page, speechStatus, 10);
 
@@ -1274,7 +1351,7 @@ public final class MainActivity extends Activity {
             }
         }
         add(page, label("ElevenLabs Cloud", 24, FOREST, true), 22);
-        add(page, label("Optional cloud transcription for saved recordings.", 15, MUTED, false), 5);
+        add(page, label("The default transcription engine. Uses your own ElevenLabs API key.", 15, MUTED, false), 5);
         boolean hasKey = ElevenLabsKey.configured(this);
         add(page, button(hasKey ? "Replace API key" : "Add API key", false,
             () -> editElevenLabsKey(this::showSettings)), 8);
@@ -1287,6 +1364,8 @@ public final class MainActivity extends Activity {
                 }).show()), 8);
         }
         showSummarySettings();
+        add(page, label("About", 24, FOREST, true), 22);
+        add(page, label(AppVersion.label(this), 15, MUTED, false), 5);
     }
 
     private void showSummarySettings() {
@@ -1635,11 +1714,8 @@ public final class MainActivity extends Activity {
             File recording = null;
             try {
                 staged = File.createTempFile("fieldnotes-import-", ".wav", cache);
-                try (InputStream input = app.getContentResolver().openInputStream(uri)) {
-                    if (input == null) throw new IOException("Could not open this audio file.");
-                    Wave.copyFieldnotesRecording(input, staged);
-                }
-                recording = notes.newRecording(true);
+                AudioImport.convert(app, uri, staged);
+                recording = notes.newRecording(true, AudioImport.recordedAt(app, uri));
                 Files.move(staged.toPath(), NoteStore.audio(recording).toPath(),
                     java.nio.file.StandardCopyOption.ATOMIC_MOVE);
                 File saved = recording;
@@ -1657,7 +1733,7 @@ public final class MainActivity extends Activity {
                 }
                 String reason = error.getMessage();
                 runOnUiThread(() -> {
-                    if (!isDestroyed()) toast(reason == null ? "Could not import the WAV file." : reason);
+                    if (!isDestroyed()) toast(reason == null ? "Could not import this audio file." : reason);
                 });
             } finally {
                 if (staged != null) staged.delete();

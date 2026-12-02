@@ -39,6 +39,7 @@ final class Transcription {
         cloudPreviewReady = false;
         message = separateSpeakers ? "Preparing speaker detection…" : "Preparing " + choice.title + "…";
         current = recording;
+        clearNotice(recording);
         Context app = context.getApplicationContext();
         new Thread(() -> run(app, recording, choice, preview, separateSpeakers), "transcription").start();
         return true;
@@ -51,6 +52,7 @@ final class Transcription {
         cloudPreviewReady = false;
         message = "Preparing ElevenLabs upload…";
         current = recording;
+        clearNotice(recording);
         cloud = new CloudJob(recording, separateSpeakers, terms);
         try {
             context.startForegroundService(new Intent(context, CloudTranscriptionService.class));
@@ -94,6 +96,7 @@ final class Transcription {
 
         void run(Context context, java.util.function.Consumer<String> progress) {
             String status = "ElevenLabs could not finish. Check your connection and usage before retrying.";
+            String limit = null;
             try {
                 checkCancelled();
                 String key = ElevenLabsKey.read(context);
@@ -113,13 +116,30 @@ final class Transcription {
                     }
                     finishCloud(this, status);
                 }
+            } catch (ElevenLabsTranscription.UsageLimit error) {
+                limit = error.reason;
             } catch (ElevenLabsTranscription.Rejected error) {
                 status = error.getMessage();
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 // Never log response bodies, transcripts, keyterms or request headers.
             } finally {
-                finishCloud(this, status);
+                if (limit == null || !fallBackToDevice(context, limit, progress)) finishCloud(this, status);
             }
+        }
+
+        /** Hands the job to on-device transcription after an ElevenLabs usage limit, with a visible notice. */
+        private boolean fallBackToDevice(Context context, String reason, java.util.function.Consumer<String> progress) {
+            SpeechModels model = SpeechModels.selected(context);
+            String notice = TranscriptionEngine.limitNotice(reason, model.title);
+            synchronized (Transcription.class) {
+                if (cloud != this || cancel) return false;
+                cloud = null;
+                message = "ElevenLabs hit a usage limit. Transcribing on this phone instead…";
+            }
+            progress.accept(message);
+            saveNotice(recording, notice);
+            Transcription.run(context, recording, model, Transcript.exists(recording), separateSpeakers, notice);
+            return true;
         }
 
         void cancelRequest() {
@@ -143,8 +163,28 @@ final class Transcription {
         if (cancel) throw new CancellationException();
     }
 
+    /** Keeps a notice with the recording so the note page shows how this transcript was made. */
+    static void saveNotice(File recording, String notice) {
+        try {
+            NoteStore.write(NoteStore.transcriptionNotice(recording), notice);
+        } catch (IOException error) {
+            Log.w("Fieldnotes", "Could not save the transcription notice", error);
+        }
+    }
+
+    static void clearNotice(File recording) {
+        File notice = NoteStore.transcriptionNotice(recording);
+        if (notice.exists() && !notice.delete()) Log.w("Fieldnotes", "Could not clear the transcription notice");
+    }
+
     private static void run(Context context, File recording, SpeechModels choice, boolean preview,
                                       boolean separateSpeakers) {
+        run(context, recording, choice, preview, separateSpeakers, null);
+    }
+
+    /** {@code fallback} is the notice shown when this on-device run replaces ElevenLabs. */
+    private static void run(Context context, File recording, SpeechModels choice, boolean preview,
+                                      boolean separateSpeakers, String fallback) {
         try {
             File audio = NoteStore.audio(recording);
             long total = audio.length() - Wave.HEADER_BYTES;
@@ -189,11 +229,13 @@ final class Transcription {
                     message = "No speech detected.";
                 } else if (preview) {
                     transcript.savePreview(recording);
+                    cloudPreviewReady = fallback != null;
                     message = "New transcript ready to review.";
                 } else {
                     transcript.save(recording);
                     message = "Transcript ready.";
                 }
+                if (fallback != null) message = "Transcribed on this phone: ElevenLabs hit a usage limit. " + message;
             }
         } catch (CancellationException e) {
             message = "Transcription cancelled.";
