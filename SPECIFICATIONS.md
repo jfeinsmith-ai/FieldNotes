@@ -1,3 +1,17 @@
+# Fieldnotes 2.3.1 Specification
+
+**Status:** In development on 2026-12-02 from Jeff's 2.3.0 Galaxy test.  
+**Target:** Version 2.3.1, versionCode 18, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0, so it installs over it.
+
+## Changes since 2.3.0
+
+- **Import audio: WAV, MP3 and M4A.** The home screen button is now **Import audio**. A Fieldnotes WAV is copied as before. Any other WAV, MP3, M4A/AAC (and other formats the phone can decode) is decoded with Android MediaCodec, mixed to mono and resampled to 16 kHz 16-bit WAV, the format both engines read. When the file's metadata has a full creation date and time (MP4/M4A `creation_time`), the recording uses that as its entry time, is labeled **Recorded (imported)**, and relative task dates resolve against it. Otherwise it is labeled **Imported** with the import time, as before.
+- **Version in Settings.** Settings ends with an **About** section showing `Fieldnotes <versionName> (build <versionCode>)` from the installed package.
+- **Share on every task.** Every checkbox task in any summary (To-do Voice Memo, Meeting Notes action items, Doctor Visit Notes tasks, custom prompts) has a **Share** button. The shared text is the same `text/plain` format as before: the task without Obsidian Tasks fields (➕, 📅, ⏫, `#needs-date`, `#verify-date`) or transcript source markers, plus a separate `Due YYYY-MM-DD` line when it has a valid due date. Other tags such as `#owner/patient` are kept.
+- **ElevenLabs is the default transcription engine.** Settings has a **Transcription engine** choice: **ElevenLabs Cloud (default)** or **On-device**. **Transcribe audio** uses the chosen engine; the note page says which one it will use and offers the other engine (and ElevenLabs with keywords) as secondary buttons. **Re-transcribe audio** lists the chosen engine first.
+- **No key, no silent failure.** If ElevenLabs is the engine but no API key is saved, Settings says so in red, the note page says the transcript will be made on the phone, and **Transcribe audio** transcribes on device and leaves a visible notice on the recording.
+- **Visible fallback on ElevenLabs limits.** When ElevenLabs answers with a usage limit (HTTP 402 or 429, or an error status mentioning quota, credits, limit or concurrency, such as `quota_exceeded` on HTTP 401), Fieldnotes transcribes the same recording on the phone with the selected on-device model in the same foreground job. The status line, notification and toast say so, and a **Transcription notice** card on the recording explains why (for example “ElevenLabs hit a usage limit (quota exceeded, HTTP 401), so this recording was transcribed on your phone with Small English instead.”) until dismissed or the next transcription. A bad key, a rejected file or a network failure still shows its own error and does not fall back. Only the short error status is read from the response; bodies are never logged or shown.
+
 # Fieldnotes 2.3.0 Specification
 
 **Status:** Built and signed on 2026-12-02. Galaxy verification is pending.  

@@ -137,13 +137,17 @@ final class TaskMarkdown {
         }
     }
 
+    /**
+     * The text a task's Share button sends, for To-do, Meeting Notes and Doctor Visit Notes alike: the task without
+     * its Obsidian Tasks fields, and a separate "Due YYYY-MM-DD" line when it has a valid due date.
+     */
     static String shareText(String description) {
-        String text = description.strip();
-        int marker = text.lastIndexOf(" 📅 ");
-        if (marker < 0) return TaskDates.strip(text).description;
-        LocalDate due = TaskDates.validDate(text.substring(marker + " 📅 ".length()));
+        String text = TranscriptCommitments.forExport(description.strip()).strip();
+        TaskDates.Fields fields = TaskDates.strip(text);
+        if (fields.explicitDue.isEmpty()) return fields.description;
+        LocalDate due = TaskDates.validDate(fields.explicitDue);
         if (due == null) return text;
-        return TaskDates.strip(text).description + "\nDue " + due;
+        return fields.description + "\nDue " + due;
     }
 
     /** A double-quoted YAML string that also escapes characters YAML does not allow unescaped. */
