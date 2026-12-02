@@ -20,7 +20,7 @@ Produce comprehensive notes. Preserve arguments, reasoning, examples, tradeoffs,
 
 ## Frontmatter and Title
 
-Begin with the following YAML frontmatter, using the supplied creation date and a short title that reflects the actual discussion.
+Begin with the following YAML frontmatter, using the supplied recording date and a short title that reflects the actual discussion.
 
 ---
 title: "Summary - [Short Human-Readable Title]"
