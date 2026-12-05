@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_SPEECH = 34;
     private static final int IMPORT_WAV = 35;
     private static final int PHONE_AUDIO_CONSENT = 36;
+    private static final int EXPORT_FOLDER = 37;
     private static final int TURNS_PER_PAGE = 50;
 
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
@@ -97,6 +98,9 @@ public final class MainActivity extends Activity {
     private Button playButton;
     private File exportSource;
     private boolean exportStaged;
+    /** The recording to save once the export folder is picked, or null when the pick came from Settings. */
+    private File pendingFolderExport;
+    private boolean savingToFolder;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -115,6 +119,8 @@ public final class MainActivity extends Activity {
             String path = state.getString("exportSource");
             if (path != null) exportSource = new File(path);
             exportStaged = state.getBoolean("exportStaged");
+            String folderExport = state.getString("pendingFolderExport");
+            if (folderExport != null) pendingFolderExport = new File(folderExport);
             String model = state.getString("pendingSpeechModel");
             if (model != null) pendingSpeechModel = SpeechModels.valueOf(model);
             String recording = state.getString("note");
@@ -142,6 +148,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         if (exportSource != null) out.putString("exportSource", exportSource.getAbsolutePath());
         out.putBoolean("exportStaged", exportStaged);
+        if (pendingFolderExport != null) out.putString("pendingFolderExport", pendingFolderExport.getAbsolutePath());
         if (pendingSpeechModel != null) out.putString("pendingSpeechModel", pendingSpeechModel.name());
         if (note != null) out.putString("note", note.getAbsolutePath());
         out.putString("screen", screen.name());
@@ -538,6 +545,11 @@ public final class MainActivity extends Activity {
             audioActions.addView(playButton);
             spaced(audioActions, label(duration(Wave.seconds(audio)), 15, MUTED, false));
             add(page, audioActions, 10);
+            Button saveToFolder = button(savingToFolder ? "Saving…" : "Save audio to folder", false,
+                () -> saveAudioToFolder(recording));
+            saveToFolder.setEnabled(!savingToFolder);
+            saveToFolder.setContentDescription("Save this recording's audio to your export folder");
+            add(page, saveToFolder, 6);
 
             more.setOnClickListener(view -> {
                 android.widget.PopupMenu menu = new android.widget.PopupMenu(this, more);
@@ -577,7 +589,7 @@ public final class MainActivity extends Activity {
                     menu.getMenu().add("Try another transcription model").setEnabled(!jobsBusy())
                         .setOnMenuItemClickListener(item -> { chooseSpeechModel(recording, transcript); return true; });
                 }
-                menu.getMenu().add("Export audio").setOnMenuItemClickListener(item -> {
+                menu.getMenu().add("Export audio as…").setOnMenuItemClickListener(item -> {
                     export("audio/wav", audioExportName(recording), null, audio);
                     return true;
                 });
@@ -1445,6 +1457,7 @@ public final class MainActivity extends Activity {
         add(page, label("The default transcription engine. Uses your own ElevenLabs API key.", 15, MUTED, false), 5);
         addKeyButtons(page, KeyVault.ELEVENLABS, ELEVENLABS_KEY_HINT, null, () -> {});
         showSummarySettings();
+        showExportFolderSettings();
         add(page, label("About", 24, FOREST, true), 22);
         add(page, label(AppVersion.label(this), 15, MUTED, false), 5);
     }
@@ -1749,6 +1762,80 @@ public final class MainActivity extends Activity {
         if (playButton != null) playButton.setText("▷  Play audio");
     }
 
+    private void showExportFolderSettings() {
+        add(page, label("Audio export folder", 24, FOREST, true), 22);
+        add(page, label("Save audio to folder, on each recording, saves its WAV here with one tap. "
+            + "Names match Export audio as…", 15, MUTED, false), 5);
+        LinearLayout folderCard = card(SURFACE, BORDER);
+        add(page, folderCard, 12);
+        boolean chosen = AudioExportFolder.folder(this) != null;
+        boolean lost = AudioExportFolder.lost(this);
+        String status = chosen ? AudioExportFolder.label(this)
+            : lost ? "Fieldnotes lost access to " + AudioExportFolder.label(this) + ". Choose it again."
+            : "No folder chosen yet.";
+        add(folderCard, label(status, 15, lost ? RED : chosen ? INK : MUTED, chosen), 0);
+        LinearLayout actions = row();
+        actions.addView(button(chosen || lost ? "Change folder" : "Choose folder", true, () -> chooseExportFolder(null)));
+        if (chosen || lost) spaced(actions, button("Clear", false, () -> {
+            AudioExportFolder.clear(this);
+            showSettings();
+        }));
+        add(folderCard, actions, 9);
+    }
+
+    /** Opens the folder picker; after a pick, saves {@code recording} there when it isn't null. */
+    private void chooseExportFolder(File recording) {
+        pendingFolderExport = recording;
+        try {
+            startActivityForResult(AudioExportFolder.picker(), EXPORT_FOLDER);
+        } catch (RuntimeException e) {
+            pendingFolderExport = null;
+            toast("Could not open the folder picker.");
+        }
+    }
+
+    private void saveAudioToFolder(File recording) {
+        Uri folder = AudioExportFolder.folder(this);
+        if (folder == null) {
+            boolean lost = AudioExportFolder.lost(this);
+            new AlertDialog.Builder(this).setTitle(lost ? "Choose the export folder again" : "Choose an export folder")
+                .setMessage(lost
+                    ? "Fieldnotes can no longer write to " + AudioExportFolder.label(this) + ". Pick it again, or pick another folder."
+                    : "Pick the folder once. After that, Save audio to folder saves there with one tap. "
+                        + "You can change it in Settings.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Choose folder", (d, w) -> chooseExportFolder(recording)).show();
+            return;
+        }
+        if (savingToFolder) return;
+        File audio = NoteStore.audio(recording);
+        if (!audio.isFile()) {
+            toast("This recording has no audio to save.");
+            return;
+        }
+        String name = audioExportName(recording);
+        String where = AudioExportFolder.label(this);
+        android.content.Context app = getApplicationContext();
+        savingToFolder = true;
+        if (screen == Screen.NOTE && recording.equals(note)) showNote(recording, scroll.getScrollY());
+        new Thread(() -> {
+            String message;
+            try {
+                String saved = AudioExportFolder.save(app, folder, audio, name);
+                message = "Saved to " + where + " as " + saved;
+            } catch (IOException | RuntimeException e) {
+                message = e.getMessage() == null ? "Could not save the audio to the export folder." : e.getMessage();
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                savingToFolder = false;
+                if (isDestroyed()) return;
+                toast(result);
+                if (screen == Screen.NOTE && recording.equals(note)) showNote(recording, scroll.getScrollY());
+            });
+        }, "folder-export").start();
+    }
+
     private void exportSummary(File recording) {
         try {
             String summary = NoteStore.read(NoteStore.summary(recording));
@@ -1812,6 +1899,20 @@ public final class MainActivity extends Activity {
         if (request == IMPORT_SPEECH) {
             if (uri != null && pendingSpeechModel != null) importSpeechModel(pendingSpeechModel, uri);
             pendingSpeechModel = null;
+        }
+        if (request == EXPORT_FOLDER) {
+            File recording = pendingFolderExport;
+            pendingFolderExport = null;
+            if (uri != null) {
+                try {
+                    AudioExportFolder.choose(this, uri);
+                } catch (RuntimeException e) {
+                    toast("Fieldnotes could not keep access to that folder. Try another one.");
+                    return;
+                }
+                if (recording != null) saveAudioToFolder(recording);
+                else if (screen == Screen.SETTINGS) showSettings();
+            }
         }
         if (request == EXPORT_DOCUMENT) {
             if (uri != null) writeExport(uri, exportSource, exportStaged);
