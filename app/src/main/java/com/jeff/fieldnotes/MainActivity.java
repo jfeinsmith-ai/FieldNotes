@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
@@ -267,7 +268,8 @@ public final class MainActivity extends Activity {
                 add(empty, label("Your saved audio, transcripts, and summaries will appear here.", 14, MUTED, false), 6);
             }
             for (File recording : recordings) {
-                String state = NoteStore.summary(recording).isFile() ? "Summary ready"
+                int summaries = SummaryFiles.list(recording).size();
+                String state = summaries > 1 ? summaries + " summaries" : summaries == 1 ? "Summary ready"
                     : Transcript.exists(recording) ? "Transcript ready" : "Audio saved";
                 String date = NoteStore.entryTime(recording).display();
                 String name = NoteStore.read(NoteStore.displayName(recording));
@@ -531,11 +533,15 @@ public final class MainActivity extends Activity {
         try {
             File audio = NoteStore.audio(recording);
             Transcript transcript = Transcript.read(recording);
-            String summary = NoteStore.read(NoteStore.summary(recording));
+            List<SummaryFiles.Entry> summaries = SummaryFiles.list(recording);
+            SummaryFiles.Entry selected = SummaryFiles.selected(recording, summaries);
+            String summary = selected == null ? "" : NoteStore.read(selected.file);
+            SummaryFiles.Entry titleEntry = SummaryFiles.titleSource(summaries);
+            String titleSummary = titleEntry == null ? "" : NoteStore.read(titleEntry.file);
             boolean transcribing = recording.equals(Transcription.current);
             boolean generating = summaryRunning(recording);
             String name = NoteStore.read(NoteStore.displayName(recording));
-            String title = name.isBlank() ? SummaryMarkdown.recordingTitle(summary, "Recording") : name;
+            String title = name.isBlank() ? SummaryMarkdown.recordingTitle(titleSummary, "Recording") : name;
             TextView heading = label(title, 29, FOREST, true);
             allowRename(heading, recording, () -> showNote(recording, scroll.getScrollY()));
             add(page, heading, 18);
@@ -558,15 +564,10 @@ public final class MainActivity extends Activity {
                     openTranscript(recording, -1);
                     return true;
                 });
-                if (ready && !summary.isBlank()) {
-                    menu.getMenu().add("Regenerate summary").setEnabled(!jobsBusy()).setOnMenuItemClickListener(item -> {
-                        new AlertDialog.Builder(this).setTitle("Replace this summary?")
-                            .setMessage("A successful regeneration replaces your saved edits.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Continue", (dialog, which) -> choosePrompt(recording, transcript)).show();
-                        return true;
-                    });
-                }
+                if (ready) menu.getMenu().add("New summary").setEnabled(!jobsBusy()).setOnMenuItemClickListener(item -> {
+                    choosePrompt(recording, transcript, null);
+                    return true;
+                });
                 if (ready) {
                     menu.getMenu().add("Re-transcribe audio").setEnabled(!jobsBusy())
                         .setOnMenuItemClickListener(item -> {
@@ -603,14 +604,16 @@ public final class MainActivity extends Activity {
             });
 
             LinearLayout summaryHeader = row();
-            summaryHeader.addView(label("Summary", 23, FOREST, true), new LinearLayout.LayoutParams(0, -2, 1));
-            if (!summary.isBlank()) {
-                Button edit = button("Edit", false, () -> editSummary(recording, summary));
-                edit.setEnabled(!generating);
-                spaced(summaryHeader, edit);
-                spaced(summaryHeader, button("Export .md", true, () -> exportSummary(recording)));
+            summaryHeader.addView(label(summaries.size() > 1 ? "Summaries" : "Summary", 23, FOREST, true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+            if (!summaries.isEmpty() && !transcript.turns.isEmpty()) {
+                summaryButton = button("+ New", false, () -> choosePrompt(recording, transcript, null));
+                summaryButton.setContentDescription("New summary from another template");
+                summaryButton.setEnabled(!jobsBusy());
+                spaced(summaryHeader, summaryButton);
             }
             add(page, summaryHeader, 23);
+            if (summaries.size() > 1) add(page, summaryTabs(recording, summaries, selected), 8);
             String notice = NoteStore.read(NoteStore.transcriptionNotice(recording)).strip();
             if (!notice.isEmpty()) {
                 LinearLayout noticeCard = card(SURFACE, AMBER);
@@ -663,13 +666,16 @@ public final class MainActivity extends Activity {
                     }
                 } else {
                     add(status, label("Transcript ready.", 17, INK, true), 0);
-                    summaryButton = button("Create summary", true, () -> choosePrompt(recording, transcript));
+                    summaryButton = button("Create summary", true, () -> choosePrompt(recording, transcript, null));
                     summaryButton.setEnabled(!jobsBusy());
                     add(status, summaryButton, 10);
                 }
             }
 
-            if (!summary.isBlank()) renderSummary(recording, summary, transcript);
+            if (selected != null) {
+                add(page, summaryActions(recording, transcript, selected, summary, generating), 10);
+                renderSummary(recording, selected.file, summary, transcript);
+            }
             if (!transcript.turns.isEmpty()) {
                 int count = transcript.speakerIds().size();
                 String attribution = transcript.separateSpeakers ? (count == 1 ? "1 speaker" : count + " speakers") : "";
@@ -688,7 +694,76 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void renderSummary(File recording, String markdown, Transcript transcript) {
+    /** One tab per saved summary, labeled by the template that wrote it. */
+    private View summaryTabs(File recording, List<SummaryFiles.Entry> summaries, SummaryFiles.Entry selected) {
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabs = row();
+        for (SummaryFiles.Entry entry : summaries) {
+            boolean current = entry.file.equals(selected.file);
+            Button tab = button(entry.label, current, () -> {
+                SummaryFiles.select(recording, entry.file);
+                showNote(recording, scroll.getScrollY());
+            });
+            tab.setContentDescription((current ? "Showing " : "Show ") + entry.label + " summary");
+            if (tabs.getChildCount() == 0) tabs.addView(tab);
+            else spaced(tabs, tab);
+        }
+        strip.addView(tabs);
+        if (summaries.indexOf(selected) > 0) {
+            int index = summaries.indexOf(selected);
+            strip.post(() -> strip.scrollTo(tabs.getChildAt(index).getLeft() - dp(24), 0));
+        }
+        return strip;
+    }
+
+    /** Edit, Share, Export and the less common actions for the summary on screen. */
+    private View summaryActions(File recording, Transcript transcript, SummaryFiles.Entry selected, String summary,
+                                boolean generating) {
+        LinearLayout actions = row();
+        Button edit = button("Edit", false, () -> editSummary(recording, selected.file, summary));
+        edit.setEnabled(!generating);
+        actions.addView(edit);
+        spaced(actions, button("Share", false, () -> shareSummary(recording, selected.file)));
+        spaced(actions, button("Export .md", true, () -> exportSummary(recording, selected.file)));
+        Button more = button("⋮", false, () -> {});
+        more.setContentDescription(selected.label + " summary actions");
+        more.setOnClickListener(view -> {
+            android.widget.PopupMenu menu = new android.widget.PopupMenu(this, more);
+            if (!transcript.turns.isEmpty()) {
+                menu.getMenu().add("Regenerate " + selected.label).setEnabled(!jobsBusy())
+                    .setOnMenuItemClickListener(item -> {
+                        new AlertDialog.Builder(this).setTitle("Replace this summary?")
+                            .setMessage("A successful regeneration replaces " + selected.label
+                                + " and your edits to it. Your other summaries stay as they are.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Continue", (dialog, which) -> choosePrompt(recording, transcript, selected))
+                            .show();
+                        return true;
+                    });
+            }
+            menu.getMenu().add("Delete " + selected.label).setEnabled(!generating).setOnMenuItemClickListener(item -> {
+                new AlertDialog.Builder(this).setTitle("Delete this summary?")
+                    .setMessage(selected.label + " is removed from this recording. The transcript and other summaries stay.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete", (dialog, which) -> {
+                        if (summaryRunning(recording)) return;
+                        try {
+                            SummaryFiles.delete(selected);
+                        } catch (IOException error) {
+                            toast(error.getMessage());
+                        }
+                        showNote(recording, scroll.getScrollY());
+                    }).show();
+                return true;
+            });
+            menu.show();
+        });
+        spaced(actions, more);
+        return actions;
+    }
+
+    private void renderSummary(File recording, File summaryFile, String markdown, Transcript transcript) {
         LinearLayout rendered = card(SURFACE, BORDER);
         add(page, rendered, 10);
         String[] lines = SummaryMarkdown.body(markdown).replaceFirst("^# [^\\r\\n]+\\R", "").split("\\R", -1);
@@ -719,7 +794,7 @@ public final class MainActivity extends Activity {
                         String prefix = markdown.stripLeading().substring(0, markdown.stripLeading().length() - previousBody.length());
                         java.util.regex.Matcher heading = java.util.regex.Pattern.compile("^# [^\\r\\n]+\\R").matcher(previousBody);
                         if (heading.find()) prefix += heading.group();
-                        NoteStore.write(NoteStore.summary(recording), prefix + String.join("\n", lines));
+                        NoteStore.write(summaryFile, prefix + String.join("\n", lines));
                     } catch (IOException error) {
                         lines[lineIndex] = saved;
                         task.setChecked(!task.isChecked());
@@ -765,15 +840,15 @@ public final class MainActivity extends Activity {
         return android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT);
     }
 
-    private void editSummary(File recording, String summary) {
+    private void editSummary(File recording, File summaryFile, String summary) {
         try {
-            String latest = NoteStore.read(NoteStore.summary(recording));
+            String latest = NoteStore.read(summaryFile);
             String document = latest.isBlank() ? summary : latest;
             boolean checklist = TaskMarkdown.isSavedChecklist(document);
             editTextSheet(checklist ? "Edit checklist" : "Edit summary", "",
                 checklist ? SummaryMarkdown.body(document).strip() : document, 9, value -> {
                 if (value.isBlank()) throw new IOException("Enter text before saving.");
-                NoteStore.write(NoteStore.summary(recording), checklist ? TaskMarkdown.savedChecklist(value) : value);
+                NoteStore.write(summaryFile, checklist ? TaskMarkdown.savedChecklist(value) : value);
                 showNote(recording, scroll.getScrollY());
             });
         } catch (IOException e) {
@@ -990,14 +1065,15 @@ public final class MainActivity extends Activity {
             (dialog, index) -> reviewOrStartTranscription(recording, choices[index])).show();
     }
 
-    private void choosePrompt(File recording, Transcript transcript) {
+    /** Picks a template for a new summary, or for regenerating {@code replacing} when it isn't null. */
+    private void choosePrompt(File recording, Transcript transcript, SummaryFiles.Entry replacing) {
         if (jobsBusy()) {
             toast("Wait for the current job to finish.");
             return;
         }
         SummaryEngine engine = SummaryEngine.selected(this);
         if (engine.cloud() && !engine.key.configured(this)) {
-            editApiKey(engine.key, engine.keyHint, () -> choosePrompt(recording, transcript));
+            editApiKey(engine.key, engine.keyHint, () -> choosePrompt(recording, transcript, replacing));
             return;
         }
         if (!engine.cloud() && !LocalSummaryModel.isInstalled(this)) {
@@ -1014,7 +1090,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             LinearLayout form = card(SURFACE, 0);
-            add(form, label("Choose a prompt", 23, FOREST, true), 0);
+            add(form, label(replacing == null ? "Choose a prompt" : "Regenerate " + replacing.label, 23, FOREST, true), 0);
             add(form, label("Summary by " + engine.label(this) + ". Change it in Settings.", 14, MUTED, false), 4);
             android.widget.RadioGroup choices = new android.widget.RadioGroup(this);
             choices.setOrientation(LinearLayout.VERTICAL);
@@ -1030,18 +1106,26 @@ public final class MainActivity extends Activity {
                 choice.setMinimumHeight(dp(48));
                 choices.addView(choice);
             }
+            int preselect = -1;
+            for (int index = 0; replacing != null && index < prompts.length; index++) {
+                if (prompts[index].getName().equals(SummaryFiles.promptFilename(replacing))) preselect = index;
+            }
             add(form, choices, 10);
             android.app.Dialog picker = bottomSheet(form);
             LinearLayout actions = row();
             addSheetAction(actions, button("Cancel", false, picker::dismiss));
-            Button create = button("Create summary", true, () -> {
+            Button create = button(replacing == null ? "Create summary" : "Regenerate", true, () -> {
                 int index = choices.indexOfChild(choices.findViewById(choices.getCheckedRadioButtonId()));
                 if (index >= 0) {
                     picker.dismiss();
-                    startSummary(recording, transcript, prompts[index]);
+                    startSummary(recording, transcript, prompts[index], replacing);
                 }
             });
             create.setEnabled(false);
+            if (preselect >= 0) {
+                choices.check(preselect + 1);
+                create.setEnabled(true);
+            }
             choices.setOnCheckedChangeListener((group, checked) -> create.setEnabled(checked > 0));
             addSheetAction(actions, create);
             add(form, actions, 10);
@@ -1052,7 +1136,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void startSummary(File recording, Transcript transcript, File prompt) {
+    private void startSummary(File recording, Transcript transcript, File prompt, SummaryFiles.Entry replacing) {
         if (jobsBusy()) return;
         try {
             String instructions = NoteStore.read(prompt);
@@ -1062,8 +1146,11 @@ public final class MainActivity extends Activity {
             }
             String source = NoteStore.read(NoteStore.transcriptFilename(recording));
             SummaryKind kind = SummaryKind.forPrompt(prompt.getName());
+            File target = replacing == null
+                ? SummaryFiles.newFile(recording, prompt.getName(), System.currentTimeMillis())
+                : SummaryFiles.replacement(replacing, prompt.getName());
             if (LocalSummaries.start(this, recording, transcript, instructions, source, kind,
-                SummaryEngine.selected(this))) {
+                SummaryEngine.selected(this), target, replacing == null ? null : replacing.file)) {
                 showNote(recording, scroll.getScrollY());
             }
         } catch (IOException error) {
@@ -1226,7 +1313,7 @@ public final class MainActivity extends Activity {
     private void acceptPreview(File recording) {
         if (jobsBusy()) return;
         new AlertDialog.Builder(this).setTitle("Replace the saved transcript?")
-            .setMessage("This replaces the old transcript text, names, and speaker corrections. Your saved summary stays as written.")
+            .setMessage("This replaces the old transcript text, names, and speaker corrections. Your saved summaries stay as written.")
             .setNegativeButton("Cancel", null).setPositiveButton("Replace", (dialog, which) -> savePreview(recording)).show();
     }
 
@@ -1700,7 +1787,7 @@ public final class MainActivity extends Activity {
 
     private void confirmDelete(File recording) {
         new AlertDialog.Builder(this).setTitle("Delete this recording?")
-            .setMessage("This removes its audio, transcript, and summary from Fieldnotes.")
+            .setMessage("This removes its audio, transcript, and summaries from Fieldnotes.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (dialog, which) -> {
                 if (recording.equals(Transcription.current) || summaryRunning(recording)) return;
                 stopPlayback();
@@ -1836,19 +1923,39 @@ public final class MainActivity extends Activity {
         }, "folder-export").start();
     }
 
-    private void exportSummary(File recording) {
+    private void exportSummary(File recording, File summaryFile) {
         try {
-            String summary = NoteStore.read(NoteStore.summary(recording));
+            String summary = NoteStore.read(summaryFile);
             if (TaskMarkdown.isSavedChecklist(summary)) {
-                String name = NoteStore.read(NoteStore.displayName(recording));
-                String markdown = TaskMarkdown.forExport(summary, NoteStore.entryTime(recording).date(), name);
-                export("text/markdown", "Fieldnotes-tasks.md", markdown, null);
+                export("text/markdown", "Fieldnotes-tasks.md", exportedSummary(recording, summary), null);
             } else {
-                export("text/markdown", SummaryMarkdown.exportName(summary), TranscriptCommitments.forExport(summary), null);
+                export("text/markdown", SummaryMarkdown.exportName(summary), exportedSummary(recording, summary), null);
             }
         } catch (IOException e) {
             toast("Could not read the summary.");
         }
+    }
+
+    /** The same Markdown that Export .md saves, as text for another app. */
+    private void shareSummary(File recording, File summaryFile) {
+        try {
+            String summary = NoteStore.read(summaryFile);
+            String subject = SummaryMarkdown.exportName(summary).replaceFirst("\\.md$", "");
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, subject)
+                .putExtra(Intent.EXTRA_TEXT, exportedSummary(recording, summary));
+            startActivity(Intent.createChooser(send, null));
+        } catch (IOException e) {
+            toast("Could not read the summary.");
+        } catch (android.content.ActivityNotFoundException error) {
+            toast("No app is available to share this summary.");
+        }
+    }
+
+    private static String exportedSummary(File recording, String summary) throws IOException {
+        if (!TaskMarkdown.isSavedChecklist(summary)) return TranscriptCommitments.forExport(summary);
+        String name = NoteStore.read(NoteStore.displayName(recording));
+        return TaskMarkdown.forExport(summary, NoteStore.entryTime(recording).date(), name);
     }
 
     private static String audioExportName(File recording) {

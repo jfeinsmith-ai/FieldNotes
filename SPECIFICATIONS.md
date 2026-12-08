@@ -3,6 +3,15 @@
 **Status:** Built and signed on 2026-12-02 after Jeff tested the 2.3.2-test build on his phone.  
 **Target:** Version 2.3.2, versionCode 19, package `com.jeff.fieldnotes`, min SDK 33, compile and target SDK 35. Signed with the same key as 2.3.0 and 2.3.1, so it installs over them.
 
+## Multiple summaries per recording (2.3.3 build 26)
+
+- A recording keeps every summary made from it, one per template run. Summaries are made only when you ask: **+ New** next to the Summaries heading (or **⋮ → New summary**) opens the prompt picker, and the result is added beside the others.
+- With two or more summaries, tabs under the heading show one each, labeled by the template that wrote it (for example "Meeting Notes", "Mind Map"). A template run twice gets numbered tabs ("Meeting Notes 1", "Meeting Notes 2"). The recording reopens on the tab last viewed; a new summary opens on its own tab.
+- Each summary has **Edit**, **Share** (the same Markdown as Export, as text for another app), **Export .md**, and **⋮ → Regenerate** (preselects its template; replaces only that summary) and **⋮ → Delete** (removes only that summary).
+- The recording's title comes from its first summary, so adding a mind map or slides later doesn't rename it. The home list shows "N summaries".
+- Storage: `summaries/<created millis>--<template>.md` in the recording folder. An existing `summary.md` (or its `.bak` after an interrupted save) is moved there by a same-disk rename the first time the recording is listed, labeled To-do Voice Memo, Doctor Visit Notes or Meeting Notes from its content, else "Summary". Deleting a recording removes the folder.
+- Wherever this document says **⋮ → Regenerate summary**, read **⋮ (next to the summary) → Regenerate**.
+
 ## Changes since 2.3.1
 
 - **Cloud summaries with your own key.** Settings has a **Summaries** section: **On-device Qwen**, **Anthropic Claude** (default model `claude-opus-5-5`) or **OpenAI** (default model `gpt-6.2-astra`). The choice applies to every prompt, built-in or custom. Each cloud engine has **Add/Replace API key**, **Remove API key** and **Change model** (with **Use default**). Removing the key of the selected engine switches back to On-device. Picking a cloud engine with no key opens the key dialog. The prompt picker says which engine will write the summary.
