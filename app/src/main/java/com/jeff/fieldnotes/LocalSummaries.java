@@ -17,6 +17,9 @@ final class LocalSummaries {
     static final class Job extends BackgroundTask {
         final File recording;
         final SummaryEngine engine;
+        /** Where the summary is saved, and the summary it replaces (null for a new one). */
+        final File target;
+        final File replaces;
         private final Transcript transcript;
         private final String prompt;
         private final String sourceFilename;
@@ -25,8 +28,10 @@ final class LocalSummaries {
         private volatile boolean saving;
 
         Job(File recording, Transcript transcript, String prompt, String sourceFilename, SummaryKind kind,
-            SummaryEngine engine) {
+            SummaryEngine engine, File target, File replaces) {
             this.recording = recording;
+            this.target = target;
+            this.replaces = replaces;
             this.transcript = transcript;
             this.prompt = prompt;
             this.sourceFilename = sourceFilename;
@@ -45,8 +50,11 @@ final class LocalSummaries {
 
         private synchronized void save(String document) throws IOException {
             checkCancelled();
-            NoteStore.write(NoteStore.summary(recording), document);
+            NoteStore.makeDirectory(target.getParentFile());
+            NoteStore.write(target, document);
             saved = true;
+            if (replaces != null && !replaces.equals(target)) replaces.delete();
+            SummaryFiles.select(recording, target);
         }
 
         /** Writes and saves the summary on the calling thread, then marks the job finished. */
@@ -74,7 +82,7 @@ final class LocalSummaries {
                         document = TaskMarkdown.savedChecklist(TaskMarkdown.fromModel(text, recordingDate));
                     } catch (TaskMarkdown.UnrecognizedChecklist error) {
                         String draft = TaskMarkdown.modelBody(text);
-                        if (draft.isBlank() || !NoteStore.read(NoteStore.summary(recording)).isBlank()) throw error;
+                        if (draft.isBlank() || (replaces != null && !NoteStore.read(replaces).isBlank())) throw error;
                         document = TaskMarkdown.savedChecklist(draft);
                         success = "Checklist text saved for review. Use Edit to format the tasks.";
                     }
@@ -153,10 +161,11 @@ final class LocalSummaries {
      * the service, the summary runs on a plain thread instead.
      */
     static synchronized boolean start(Context context, File recording, Transcript transcript, String prompt,
-                                      String sourceFilename, SummaryKind kind, SummaryEngine engine) {
+                                      String sourceFilename, SummaryKind kind, SummaryEngine engine,
+                                      File target, File replaces) {
         if (current != null) return false;
         Context app = context.getApplicationContext();
-        Job job = new Job(recording, transcript, prompt, sourceFilename, kind, engine);
+        Job job = new Job(recording, transcript, prompt, sourceFilename, kind, engine, target, replaces);
         current = job;
         pending = job;
         try {

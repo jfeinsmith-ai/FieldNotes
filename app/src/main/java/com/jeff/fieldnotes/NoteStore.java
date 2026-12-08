@@ -186,10 +186,6 @@ final class NoteStore {
         return new File(note, "transcription-notice.txt");
     }
 
-    static File summary(File note) {
-        return new File(note, "summary.md");
-    }
-
     static String read(File file) throws IOException {
         AtomicFile atomic = new AtomicFile(file);
         try {
@@ -223,6 +219,13 @@ final class NoteStore {
         File[] files = note.listFiles();
         if (files == null) throw new IOException("Could not open the recording folder.");
         for (File file : files) {
+            if (file.isDirectory()) {
+                File[] children = file.listFiles();
+                if (children == null) throw new IOException("Could not open " + file.getName() + ".");
+                for (File child : children) {
+                    if (!child.delete()) throw new IOException("Could not remove " + child.getName() + ".");
+                }
+            }
             if (!file.delete()) throw new IOException("Could not remove " + file.getName() + ".");
         }
         if (!note.delete()) throw new IOException("Could not remove the recording folder.");
