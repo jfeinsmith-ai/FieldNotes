@@ -39,6 +39,7 @@ From the `fieldnotes` directory, run:
 ```sh
 bash tools/fetch-model.sh
 bash tools/fetch-diarization.sh
+bash tools/fetch-mermaid.sh
 ./gradlew assembleRelease
 ```
 
