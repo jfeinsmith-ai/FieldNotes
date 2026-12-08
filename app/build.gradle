@@ -12,7 +12,7 @@ android {
         targetSdk 35
         // Phone builds can drop the emulator ABI to shrink the APK: ./gradlew -PfieldnotesAbis=arm64-v8a assembleRelease
         ndk { abiFilters(*((project.findProperty('fieldnotesAbis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
-        versionCode 26
+        versionCode 27
         versionName '2.3.3'
     }
     signingConfigs {
@@ -80,6 +80,9 @@ tasks.register('checkSpeechModel') {
             !file('src/main/assets/speaker-embedding.onnx').isFile()) {
             throw new GradleException('Fetch the diarization dependencies with tools/fetch-diarization.sh.')
         }
+        if (!file('src/main/assets/viewer/mermaid.min.js').isFile()) {
+            throw new GradleException('Fetch the diagram renderer with tools/fetch-mermaid.sh.')
+        }
         if (!file('src/main/assets/speech-model.zip').isFile()) {
             throw new GradleException('Download the English speech model first with tools/fetch-model.sh.')
         }
@@ -93,6 +96,10 @@ dependencies {
     implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.1'
     // Cloud summaries with the user's own Anthropic key (Settings > Cloud summaries).
     implementation 'com.anthropic:anthropic-java:3.16.0'
+    // Summary viewer: Markdown to HTML (raw HTML escaped); Mermaid diagrams are drawn by assets/viewer.
+    implementation 'org.commonmark:commonmark:0.33.0'
+    implementation 'org.commonmark:commonmark-ext-gfm-tables:0.33.0'
+    implementation 'org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0'
 
     testImplementation 'junit:junit:4.13.2'
     // android.jar only has stubs for org.json; the real library backs TaskMarkdown.forExport on the JVM.

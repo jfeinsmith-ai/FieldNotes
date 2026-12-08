@@ -5,11 +5,12 @@ local.properties
 .idea/
 *.iml
 
-# Fetched by tools/fetch-model.sh and tools/fetch-diarization.sh
+# Fetched by tools/fetch-model.sh, tools/fetch-diarization.sh and tools/fetch-mermaid.sh
 app/libs/
 app/src/main/assets/speech-model.zip
 app/src/main/assets/speaker-embedding.onnx
 app/src/main/assets/speaker-segmentation.onnx
+app/src/main/assets/viewer/mermaid.min.js
 
 # Signing material never goes in the repo
 *.p12

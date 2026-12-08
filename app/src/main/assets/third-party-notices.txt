@@ -39,3 +39,12 @@ https://github.com/modelscope/3D-Speaker
 ONNX Runtime Android binaries distributed with sherpa-onnx
 Copyright Microsoft Corporation. MIT License.
 https://github.com/microsoft/onnxruntime
+
+commonmark-java 0.33.0 (core, GFM tables, GFM strikethrough)
+Copyright Atlassian Pty Ltd and contributors. BSD 2-Clause License.
+https://github.com/commonmark/commonmark-java
+
+Mermaid 12.4.1 (mermaid.min.js, which bundles its own dependencies)
+Copyright Knut Sveidqvist and contributors. MIT License; full text in Mermaid-LICENSE.txt,
+bundled dependency notices in Mermaid-THIRD-PARTY-NOTICES.txt.
+https://github.com/mermaid-js/mermaid

@@ -60,6 +60,8 @@ public final class MainActivity extends Activity {
     private NoteStore store;
     private LinearLayout page;
     private ScrollView scroll;
+    /** The summary viewer on the note screen, destroyed when the screen changes. */
+    private android.webkit.WebView summaryWeb;
     private int summaryPosition;
     private SpeechModels pendingSpeechModel;
     private TextView speechStatus;
@@ -170,6 +172,14 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override protected void onDestroy() {
+        if (summaryWeb != null) {
+            summaryWeb.destroy();
+            summaryWeb = null;
+        }
+        super.onDestroy();
+    }
+
     @Override public void onBackPressed() {
         if (screen == Screen.PROMPT) showPrompts();
         else if (screen == Screen.TRANSCRIPT || screen == Screen.SETTINGS && note != null) showNote(note, summaryPosition);
@@ -179,6 +189,10 @@ public final class MainActivity extends Activity {
 
     private void open(Screen destination) {
         stopPlayback();
+        if (summaryWeb != null) {
+            summaryWeb.destroy();
+            summaryWeb = null;
+        }
         screen = destination;
         recordTime = null;
         recordStatus = null;
@@ -674,7 +688,7 @@ public final class MainActivity extends Activity {
 
             if (selected != null) {
                 add(page, summaryActions(recording, transcript, selected, summary, generating), 10);
-                renderSummary(recording, selected.file, summary, transcript);
+                renderSummary(recording, selected.file, summary, transcript, position);
             }
             if (!transcript.turns.isEmpty()) {
                 int count = transcript.speakerIds().size();
@@ -763,62 +777,125 @@ public final class MainActivity extends Activity {
         return actions;
     }
 
-    private void renderSummary(File recording, File summaryFile, String markdown, Transcript transcript) {
+    private void renderSummary(File recording, File summaryFile, String markdown, Transcript transcript, int position) {
         LinearLayout rendered = card(SURFACE, BORDER);
         add(page, rendered, 10);
         String[] lines = SummaryMarkdown.body(markdown).replaceFirst("^# [^\\r\\n]+\\R", "").split("\\R", -1);
-        for (int i = 0; i < lines.length; i++) {
-            String raw = lines[i].strip();
-            if (raw.isBlank()) continue;
-            java.util.regex.Matcher reference = TranscriptCommitments.SOURCE.matcher(raw);
-            int source = reference.find() ? transcript.sourceIndex(reference.group(1)) : -1;
-            String line = TranscriptCommitments.forExport(raw);
-            if (line.matches("^#{1,6}\\s+.+")) {
-                int level = line.indexOf(' ');
-                add(rendered, label(line.substring(level + 1), level <= 2 ? 20 : 17, FOREST, true),
-                    rendered.getChildCount() == 0 ? 0 : 16);
-            } else if (line.matches("^[-*+] \\[([ xX])\\] .+")) {
-                android.widget.CheckBox task = new android.widget.CheckBox(this);
-                task.setTextColor(INK);
-                task.setTextSize(15);
-                task.setButtonTintList(ColorStateList.valueOf(FOREST));
-                task.setText(inlineMarkdown(line.substring(6)));
-                task.setChecked(line.charAt(3) != ' ');
-                task.setEnabled(!summaryRunning(recording));
-                final int lineIndex = i;
-                task.setOnClickListener(view -> {
-                    String saved = lines[lineIndex];
-                    lines[lineIndex] = saved.replaceFirst("\\[[ xX]\\]", task.isChecked() ? "[x]" : "[ ]");
-                    try {
-                        String previousBody = SummaryMarkdown.body(markdown);
-                        String prefix = markdown.stripLeading().substring(0, markdown.stripLeading().length() - previousBody.length());
-                        java.util.regex.Matcher heading = java.util.regex.Pattern.compile("^# [^\\r\\n]+\\R").matcher(previousBody);
-                        if (heading.find()) prefix += heading.group();
-                        NoteStore.write(summaryFile, prefix + String.join("\n", lines));
-                    } catch (IOException error) {
-                        lines[lineIndex] = saved;
-                        task.setChecked(!task.isChecked());
-                        toast("Could not save the action item.");
-                    }
-                });
-                // Every checkbox task gets Share, whichever template wrote it.
-                LinearLayout taskRow = row();
-                taskRow.addView(task, new LinearLayout.LayoutParams(0, -2, 1));
-                Button share = button("Share", false, () -> shareTask(task.getText().toString()));
-                share.setContentDescription("Share task: " + task.getText());
-                spaced(taskRow, share);
-                add(rendered, taskRow, 6);
-                if (source >= 0 && transcript.turns.get(source).startMs >= 0) {
-                    String time = Transcript.timestamp(transcript.turns.get(source).startMs);
-                    Button viewSource = button(time + " · View source", false, () -> openTranscript(recording, source));
-                    rendered.addView(viewSource, new LinearLayout.LayoutParams(-2, -2));
+        SummaryHtml.Page body = SummaryHtml.render(lines, !summaryRunning(recording), line -> {
+            int source = taskSource(transcript, lines[line]);
+            return source < 0 ? null : Transcript.timestamp(transcript.turns.get(source).startMs) + " · View source";
+        });
+        int[] restore = {position};
+        android.webkit.WebView[] holder = new android.webkit.WebView[1];
+        android.webkit.WebView web = SummaryViewer.create(this, false, new SummaryViewer.Listener() {
+            @Override
+            public void action(SummaryHtml.Action action) {
+                if (action.verb.equals("diagram")) {
+                    if (action.index < body.diagrams.size()) showDiagram(body.diagrams.get(action.index));
+                    return;
                 }
-            } else {
-                TextView text = label("", 15, INK, false);
-                text.setText(inlineMarkdown(line.replaceFirst("^[-*+] ", "• ")));
-                add(rendered, text, 6);
+                if (action.index >= lines.length) return;
+                switch (action.verb) {
+                    case "toggle":
+                        toggleTask(recording, summaryFile, markdown, lines, action.index, action.on);
+                        break;
+                    case "share":
+                        shareTask(SummaryHtml.taskText(lines[action.index]));
+                        break;
+                    case "source":
+                        int source = taskSource(transcript, lines[action.index]);
+                        if (source >= 0) openTranscript(recording, source);
+                        break;
+                    default:
+                }
             }
+
+            @Override
+            public void height(int cssPixels, boolean ready) {
+                android.webkit.WebView view = holder[0];
+                if (view == null || view.getParent() == null) return;
+                int height = Math.round(cssPixels * getResources().getDisplayMetrics().density);
+                android.view.ViewGroup.LayoutParams params = view.getLayoutParams();
+                if (params.height != height) {
+                    params.height = height;
+                    view.setLayoutParams(params);
+                }
+                // Keep the reader where they were (after an edit, a tick or Back) while the page grows to full size.
+                if (restore[0] > 0) {
+                    ScrollView page = scroll;
+                    int target = restore[0];
+                    page.post(() -> page.scrollTo(0, target));
+                }
+                if (ready) restore[0] = 0;
+            }
+
+            @Override
+            public void crashed() {
+                summaryWeb = null;
+                add(rendered, label(TranscriptCommitments.forExport(String.join("\n", lines)).strip(), 15, INK, false), 0);
+            }
+        });
+        holder[0] = web;
+        summaryWeb = web;
+        web.setContentDescription("Summary");
+        rendered.addView(web, new LinearLayout.LayoutParams(-1, -2));
+        SummaryViewer.load(web, body, false);
+    }
+
+    /** The transcript turn a task line came from, or -1. */
+    private static int taskSource(Transcript transcript, String line) {
+        java.util.regex.Matcher reference = TranscriptCommitments.SOURCE.matcher(line);
+        if (!reference.find()) return -1;
+        int source = transcript.sourceIndex(reference.group(1));
+        return source >= 0 && transcript.turns.get(source).startMs >= 0 ? source : -1;
+    }
+
+    private void toggleTask(File recording, File summaryFile, String markdown, String[] lines, int index, boolean checked) {
+        if (summaryRunning(recording)) {
+            showNote(recording, scroll.getScrollY());
+            return;
         }
+        String saved = lines[index];
+        lines[index] = SummaryHtml.setChecked(saved, checked);
+        try {
+            String previousBody = SummaryMarkdown.body(markdown);
+            String prefix = markdown.stripLeading().substring(0, markdown.stripLeading().length() - previousBody.length());
+            java.util.regex.Matcher heading = java.util.regex.Pattern.compile("^# [^\\r\\n]+\\R").matcher(previousBody);
+            if (heading.find()) prefix += heading.group();
+            NoteStore.write(summaryFile, prefix + String.join("\n", lines));
+        } catch (IOException error) {
+            lines[index] = saved;
+            toast("Could not save the action item.");
+            showNote(recording, scroll.getScrollY());
+        }
+    }
+
+    /** One diagram, full screen, with pinch to zoom. */
+    private void showDiagram(String source) {
+        android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        LinearLayout frame = new LinearLayout(this);
+        frame.setOrientation(LinearLayout.VERTICAL);
+        frame.setBackgroundColor(SURFACE);
+        frame.setFitsSystemWindows(true);
+        Button close = button("‹  Back to summary", false, dialog::dismiss);
+        close.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        frame.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        android.webkit.WebView web = SummaryViewer.create(this, true, new SummaryViewer.Listener() {
+            @Override
+            public void action(SummaryHtml.Action action) {}
+
+            @Override
+            public void crashed() {
+                dialog.dismiss();
+                toast("The diagram viewer stopped.");
+            }
+        });
+        web.setContentDescription("Diagram, pinch to zoom");
+        frame.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog.setContentView(frame);
+        dialog.setOnDismissListener(ignored -> web.destroy());
+        SummaryViewer.load(web, SummaryHtml.diagram(source), true);
+        dialog.show();
     }
 
     private void shareTask(String description) {
@@ -830,14 +907,6 @@ public final class MainActivity extends Activity {
         } catch (android.content.ActivityNotFoundException error) {
             toast("No app is available to share this task.");
         }
-    }
-
-    private CharSequence inlineMarkdown(String line) {
-        String html = android.text.TextUtils.htmlEncode(line)
-            .replaceAll("\\*\\*([^*]+)\\*\\*", "<b>$1</b>")
-            .replaceAll("(?<!\\*)\\*([^*]+)\\*(?!\\*)", "<i>$1</i>")
-            .replaceAll("`([^`]+)`", "<tt>$1</tt>");
-        return android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT);
     }
 
     private void editSummary(File recording, File summaryFile, String summary) {
