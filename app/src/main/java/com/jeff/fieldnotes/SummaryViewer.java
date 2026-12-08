@@ -55,7 +55,7 @@ final class SummaryViewer {
     // JavaScript runs only the app's own viewer scripts: the Markdown's raw HTML is escaped and the page's
     // Content-Security-Policy allows no inline script. Nothing from Java is exposed to it.
     @SuppressLint("SetJavaScriptEnabled")
-    static WebView create(Activity activity, boolean fullScreen, Listener listener) {
+    static WebView create(Activity activity, Listener listener) {
         WebView web = new WebView(activity);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -69,14 +69,15 @@ final class SummaryViewer {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        settings.setSupportZoom(fullScreen);
-        settings.setBuiltInZoomControls(fullScreen);
+        // Diagrams zoom inside the page (summary.js), so the web view's own zoom stays off.
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setTextZoom(100);
         web.setBackgroundColor(Color.TRANSPARENT);
-        web.setVerticalScrollBarEnabled(fullScreen);
-        web.setHorizontalScrollBarEnabled(fullScreen);
-        if (!fullScreen) web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onReceivedTitle(WebView view, String title) {

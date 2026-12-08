@@ -62,7 +62,7 @@ public class SummaryHtmlTest {
         assertTrue(page, page.contains("<script src=\"summary.js\"></script>"));
         assertTrue(page, page.contains("default-src 'none'"));
         assertTrue(page, page.contains("user-scalable=no"));
-        assertFalse(SummaryHtml.page(render("x"), true).contains("user-scalable=no"));
+        assertTrue(SummaryHtml.page(render("x"), true).contains("<body class=\"full\">"));
     }
 
     @Test

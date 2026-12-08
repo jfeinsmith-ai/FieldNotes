@@ -15,7 +15,7 @@ body {
   font: 15px/1.45 sans-serif;
   overflow-wrap: anywhere;
 }
-body.full { padding: 12px; background: #fff; }
+body.full { padding: 0; background: #fff; overflow: hidden; }
 body > :first-child { margin-top: 0; }
 body > :last-child { margin-bottom: 0; }
 h1, h2, h3, h4, h5, h6 { color: var(--forest); font-weight: bold; line-height: 1.25; margin: 18px 0 6px; }
@@ -47,9 +47,21 @@ th { background: var(--paper); color: var(--forest); }
 figure.diagram { margin: 10px 0; }
 figure.diagram .drawing { overflow-x: auto; text-align: center; }
 figure.diagram .drawing svg { max-width: 100%; height: auto; }
-body.full figure.diagram .drawing svg { max-width: none; }
 figure.diagram pre.mermaid-source { white-space: pre-wrap; font-size: 13px; }
 figure.diagram.drawn pre.mermaid-source { display: none; }
 figure.diagram .diagram-note { color: var(--muted); font-size: 13px; margin: 4px 0; }
 figure.diagram .diagram-open { margin-top: 6px; }
 figure.diagram:not(.drawn) .diagram-open, body.full .diagram-open { display: none; }
+
+/* Full screen: the diagram pans and zooms inside a fixed stage, starting fitted to the screen. */
+body.full figure.diagram { margin: 0; }
+body.full .stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; background: #fff; }
+body.full .stage .canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+body.full .stage svg { display: block; max-width: none !important; }
+body.full figure.diagram:not(.drawn) { padding: 12px; }
+.zoom { position: fixed; right: 12px; bottom: 16px; display: flex; gap: 8px; }
+.zoom button {
+  min-width: 48px; height: 48px; padding: 0 12px; border: 1px solid var(--border); border-radius: 24px;
+  background: #fff; color: var(--forest); font: bold 20px sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.15);
+}
+.zoom button.fit { font-size: 15px; }

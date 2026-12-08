@@ -787,7 +787,7 @@ public final class MainActivity extends Activity {
         });
         int[] restore = {position};
         android.webkit.WebView[] holder = new android.webkit.WebView[1];
-        android.webkit.WebView web = SummaryViewer.create(this, false, new SummaryViewer.Listener() {
+        android.webkit.WebView web = SummaryViewer.create(this, new SummaryViewer.Listener() {
             @Override
             public void action(SummaryHtml.Action action) {
                 if (action.verb.equals("diagram")) {
@@ -880,7 +880,7 @@ public final class MainActivity extends Activity {
         Button close = button("‹  Back to summary", false, dialog::dismiss);
         close.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         frame.addView(close, new LinearLayout.LayoutParams(-2, -2));
-        android.webkit.WebView web = SummaryViewer.create(this, true, new SummaryViewer.Listener() {
+        android.webkit.WebView web = SummaryViewer.create(this, new SummaryViewer.Listener() {
             @Override
             public void action(SummaryHtml.Action action) {}
 
@@ -890,7 +890,7 @@ public final class MainActivity extends Activity {
                 toast("The diagram viewer stopped.");
             }
         });
-        web.setContentDescription("Diagram, pinch to zoom");
+        web.setContentDescription("Diagram. Pinch or use the zoom buttons.");
         frame.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.setContentView(frame);
         dialog.setOnDismissListener(ignored -> web.destroy());

@@ -93,8 +93,8 @@ final class SummaryHtml {
             .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
             .append("script-src file:; style-src file: 'unsafe-inline'; img-src data:; font-src data:; ")
             .append("form-action 'none'; frame-src 'none'; base-uri 'none'\">\n")
-            .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1")
-            .append(fullScreen ? "" : ", user-scalable=no").append("\">\n")
+            // The page zooms itself: full screen has its own pinch, drag and +/- controls for diagrams.
+            .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n")
             .append("<link rel=\"stylesheet\" href=\"summary.css\">\n</head>\n<body class=\"")
             .append(fullScreen ? "full" : "inline").append("\">\n")
             .append(body.html);
