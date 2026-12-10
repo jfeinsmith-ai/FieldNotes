@@ -72,12 +72,21 @@ public final class MainActivity extends Activity {
     private boolean sawSpeechModelBusy;
     private String seenSpeechModelMessage = "";
     private File note;
-    private enum Screen { HOME, NOTE, TRANSCRIPT, SETTINGS, PROMPTS, PROMPT }
+    private enum Screen { HOME, RECORDING, NOTE, TRANSCRIPT, SETTINGS, PROMPTS, PROMPT }
     private Screen screen;
     private TextView recordTime;
     private TextView recordStatus;
-    private Button recordButton;
-    private Button phoneAudioButton;
+    /** The floating red microphone button on the recordings list. */
+    private RecorderButton recordButton;
+    /** Pause, or continue while paused, in the centre of the recording screen. */
+    private RecorderButton pauseButton;
+    private RecorderButton stopButton;
+    private WaveformView waveform;
+    /** The banner on the recordings list while a recording runs in the background. */
+    private View recordingBanner;
+    private android.widget.FrameLayout root;
+    private int bottomInset;
+    private AlertDialog saveDialog;
     /** The source the next recording will use, kept while Android asks for permissions and capture approval. */
     private RecordingSource pendingSource = RecordingSource.MICROPHONE;
     private boolean silenceWarned;
@@ -108,7 +117,7 @@ public final class MainActivity extends Activity {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             refreshStatus();
-            handler.postDelayed(this, 250);
+            handler.postDelayed(this, screen == Screen.RECORDING ? 100 : 250);
         }
     };
 
@@ -131,6 +140,10 @@ public final class MainActivity extends Activity {
             summaryPosition = state.getInt("summaryPosition");
             pendingSource = RecordingSource.parse(state.getString("pendingSource"));
             String destination = state.getString("screen");
+            if (Screen.RECORDING.name().equals(destination) && RecordingService.running) {
+                showRecording();
+                return;
+            }
             if (Screen.SETTINGS.name().equals(destination)) {
                 showSettings();
                 return;
@@ -144,7 +157,8 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
-        showHome();
+        if (RecordingService.running) showRecording();
+        else showHome();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -197,7 +211,10 @@ public final class MainActivity extends Activity {
         recordTime = null;
         recordStatus = null;
         recordButton = null;
-        phoneAudioButton = null;
+        pauseButton = null;
+        stopButton = null;
+        waveform = null;
+        recordingBanner = null;
         jobStatus = null;
         summaryStatus = null;
         summaryButton = null;
@@ -225,9 +242,13 @@ public final class MainActivity extends Activity {
             int pad = dp(20);
             view.setPadding(pad + safe.left, safe.top + dp(14),
                 pad + safe.right, safe.bottom + dp(22));
+            bottomInset = safe.bottom;
+            placeRecordButton();
             return window;
         });
-        setContentView(shell);
+        root = new android.widget.FrameLayout(this);
+        root.addView(shell, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
         shell.requestApplyInsets();
     }
 
@@ -250,18 +271,15 @@ public final class MainActivity extends Activity {
         add(page, top, 0);
         add(page, button("Settings", false, this::showSettings), 10);
 
-        LinearLayout recorder = card(FOREST, 0);
-        add(page, recorder, 24);
-        add(recorder, label("Audio recorder", 22, SURFACE, true), 0);
-        recordTime = label("00:00", 49, SURFACE, false);
-        recordTime.setTypeface(Typeface.MONOSPACE);
-        add(recorder, recordTime, 6);
-        recordStatus = label("Ready to record", 14, 0xffd3e7d8, false);
-        add(recorder, recordStatus, 6);
-        recordButton = button("Start recording", false, this::pressRecord);
-        add(recorder, recordButton, 17);
-        phoneAudioButton = button("Record phone audio", false, this::choosePhoneAudio);
-        add(recorder, phoneAudioButton, 8);
+        // While a recording runs in the background, a banner leads back to it.
+        LinearLayout banner = card(FOREST, 0);
+        recordTime = label("Recording", 16, SURFACE, true);
+        add(banner, recordTime, 0);
+        recordStatus = label("Tap to return to the recorder", 13, 0xffd3e7d8, false);
+        add(banner, recordStatus, 3);
+        banner.setOnClickListener(view -> showRecording());
+        recordingBanner = banner;
+        add(page, banner, 16);
 
         LinearLayout recordingsHeader = row();
         recordingsHeader.addView(label("Recordings", 22, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
@@ -303,14 +321,153 @@ public final class MainActivity extends Activity {
         } catch (IOException e) {
             add(page, label(e.getMessage(), 14, RED, false), 10);
         }
+        // Room under the last recording so the floating button never covers it.
+        add(page, new View(this), 96);
+        recordButton = new RecorderButton(this, RecorderButton.Kind.RECORD, this::pressRecord);
+        root.addView(recordButton, new android.widget.FrameLayout.LayoutParams(dp(68), dp(68),
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        placeRecordButton();
+        updateRecorder();
+    }
+
+    private void placeRecordButton() {
+        if (recordButton == null) return;
+        android.widget.FrameLayout.LayoutParams params =
+            (android.widget.FrameLayout.LayoutParams) recordButton.getLayoutParams();
+        params.bottomMargin = bottomInset + dp(28);
+        recordButton.setLayoutParams(params);
+    }
+
+    /**
+     * The full-screen recorder: a large timer, a live waveform, pause or continue in the centre and stop on the
+     * right. Back returns to the list while the recording keeps going.
+     */
+    private void showRecording() {
+        open(Screen.RECORDING);
+        TextView back = label("\u2039", 34, INK, false);
+        back.setPadding(dp(4), 0, dp(24), dp(4));
+        back.setContentDescription("Back to recordings");
+        back.setOnClickListener(view -> showHome());
+        LinearLayout backRow = row();
+        backRow.addView(back);
+        add(page, backRow, 0);
+
+        recordTime = label("00:00.0", 62, 0xff111111, false);
+        recordTime.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        recordTime.setGravity(Gravity.CENTER);
+        recordTime.setFontFeatureSettings("tnum");
+        add(page, recordTime, 36);
+        recordStatus = label("Recording", 15, INK, false);
+        recordStatus.setGravity(Gravity.CENTER);
+        add(page, recordStatus, 2);
+
+        waveform = new WaveformView(this);
+        LinearLayout.LayoutParams wave = new LinearLayout.LayoutParams(-1, dp(180));
+        wave.topMargin = dp(44);
+        page.addView(waveform, wave);
+        page.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER);
+        controls.addView(new View(this), new LinearLayout.LayoutParams(dp(110), dp(72)));
+        pauseButton = new RecorderButton(this, RecorderButton.Kind.PAUSE, this::pressPause);
+        LinearLayout.LayoutParams centre = new LinearLayout.LayoutParams(dp(68), dp(68));
+        centre.setMarginStart(dp(21));
+        centre.setMarginEnd(dp(21));
+        controls.addView(pauseButton, centre);
+        stopButton = new RecorderButton(this, RecorderButton.Kind.STOP, this::pressStop);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(dp(68), dp(68));
+        right.setMarginStart(dp(21));
+        right.setMarginEnd(dp(21));
+        controls.addView(stopButton, right);
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        controlsParams.topMargin = dp(16);
+        controlsParams.bottomMargin = dp(12);
+        page.addView(controls, controlsParams);
+        updateRecorder();
+    }
+
+    /** Pauses, then asks for a name. Cancel leaves the recording paused; Save finishes it. */
+    private void pressStop() {
+        if (!RecordingService.running || stopPending || !RecordingService.clock.started()) return;
+        if (!RecordingService.paused()) {
+            try {
+                startService(new Intent(this, RecordingService.class).setAction(RecordingService.PAUSE));
+            } catch (RuntimeException ignored) {
+                // The dialog still lets the user save.
+            }
+        }
+        File recording = RecordingService.active;
+        String suggested = "Recording " + java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+            .format(java.time.LocalDateTime.now());
+        try {
+            if (recording != null) {
+                suggested = "Recording " + java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+                    .format(java.time.Instant.ofEpochMilli(Long.parseLong(recording.getName().split("-", 2)[0]))
+                        .atZone(java.time.ZoneId.systemDefault()));
+            }
+        } catch (RuntimeException ignored) {
+            // Keep the current time as the suggestion.
+        }
+        String defaultName = suggested;
+        EditText input = editor(defaultName, "Recording name", 1);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSingleLine(true);
+        input.setSelectAllOnFocus(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = label("Leave as is to name it by date.", 13, MUTED, false);
+        add(box, hint, 8);
+        saveDialog = new AlertDialog.Builder(this).setTitle("Save recording").setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> saveRecording(recording, input.getText().toString(), defaultName))
+            .create();
+        saveDialog.setOnShowListener(dialog -> {
+            input.requestFocus();
+            input.selectAll();
+            saveDialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        });
+        saveDialog.setOnDismissListener(dialog -> saveDialog = null);
+        saveDialog.show();
+        updateRecorder();
+    }
+
+    private void saveRecording(File recording, String typed, String defaultName) {
+        String name = typed.trim();
+        if (recording != null && !name.isEmpty() && !name.equals(defaultName)) {
+            try {
+                NoteStore.write(NoteStore.displayName(recording), name);
+            } catch (IOException e) {
+                toast("Could not save the recording name.");
+            }
+        }
+        stopNow();
+    }
+
+    /** Ends the recording right away, without asking for a name. */
+    private void stopNow() {
+        if (!RecordingService.running) return;
+        stopPending = true;
+        startService(new Intent(this, RecordingService.class).setAction(RecordingService.STOP));
+        updateRecorder();
+    }
+
+    private void pressPause() {
+        if (!RecordingService.running || !RecordingService.clock.started()) return;
+        String action = RecordingService.paused() ? RecordingService.RESUME : RecordingService.PAUSE;
+        try {
+            startService(new Intent(this, RecordingService.class).setAction(action));
+        } catch (RuntimeException e) {
+            toast("Could not pause the recording.");
+        }
         updateRecorder();
     }
 
     private void pressRecord() {
-        if (RecordingService.running) {
-            stopPending = true;
-            startService(new Intent(this, RecordingService.class).setAction(RecordingService.STOP));
-            updateRecorder();
+        if (RecordingService.running || startPending) {
+            showRecording();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -320,36 +477,6 @@ public final class MainActivity extends Activity {
             pendingSource = RecordingSource.MICROPHONE;
             requestNotificationOrRecord();
         }
-    }
-
-    /** Explains what phone audio recording can and can't hear, then asks Android for capture approval. */
-    private void choosePhoneAudio() {
-        if (RecordingService.running) return;
-        LinearLayout options = card(SURFACE, 0);
-        add(options, label("Records sound playing on this phone from other apps, such as videos, podcasts, music "
-            + "and web pages. Android asks you to approve screen capture each time; only audio is saved.", 15, INK,
-            false), 0);
-        add(options, label("Fieldnotes can't record calls. During a phone call, video call or meeting, including "
-            + "Google Voice, WhatsApp, Zoom, Teams and Meet in their apps or a browser, Android keeps the call "
-            + "audio private and mutes the microphone for every other app, even on speakerphone. Some other apps "
-            + "also block recording.", 15, MUTED, false), 10);
-        android.widget.CheckBox microphone = new android.widget.CheckBox(this);
-        microphone.setText("Also record my microphone");
-        microphone.setTextColor(INK);
-        microphone.setChecked(AppSettings.prefs(this).getBoolean("phone_audio_with_mic", true));
-        add(options, microphone, 12);
-        new AlertDialog.Builder(this).setTitle("Record phone audio").setView(options)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue", (dialog, which) -> {
-                AppSettings.prefs(this).edit().putBoolean("phone_audio_with_mic", microphone.isChecked()).apply();
-                pendingSource = RecordingSource.forPhoneAudio(microphone.isChecked());
-                // Capturing other apps' audio also needs the microphone permission, even without the mic.
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
-                } else {
-                    requestNotificationOrRecord();
-                }
-            }).show();
     }
 
     private void requestNotificationOrRecord() {
@@ -394,7 +521,7 @@ public final class MainActivity extends Activity {
             silenceWarned = false;
             micSilenceWarned = false;
             startForegroundService(start);
-            updateRecorder();
+            showRecording();
         } catch (RuntimeException e) {
             startPending = false;
             updateRecorder();
@@ -414,20 +541,48 @@ public final class MainActivity extends Activity {
     }
 
     private void updateRecorder() {
-        if (recordButton == null) return;
         boolean recording = RecordingService.running;
-        long start = RecordingService.startedAt;
+        boolean started = RecordingService.clock.started();
+        boolean paused = recording && RecordingService.paused();
         RecordingSource source = recording ? RecordingService.source : pendingSource;
-        recordTime.setText(duration(start == 0 ? 0 : (SystemClock.elapsedRealtime() - start) / 1000));
-        recordStatus.setText(stopPending ? "Saving recording…"
-            : startPending || recording && start == 0 ? source.starting
+        long elapsed = RecordingService.clock.elapsed(SystemClock.elapsedRealtime());
+        String status = stopPending ? "Saving recording…"
+            : startPending || recording && !started ? source.starting
+            : paused ? "Paused"
             : recording && RecordingService.microphoneSilenced ? source.status + " · microphone muted by Android"
             : recording && RecordingService.phoneAudioSilent ? source.status + " · no phone audio heard"
-            : recording ? source.status : "Ready to record");
-        recordButton.setText(recording ? "Stop recording" : "Start recording");
-        recordButton.setEnabled(!startPending && !stopPending);
-        phoneAudioButton.setVisibility(recording || startPending ? View.GONE : View.VISIBLE);
-        phoneAudioButton.setEnabled(!stopPending);
+            : recording ? source.status : "Ready to record";
+        if (screen == Screen.HOME && recordingBanner != null) {
+            boolean active = recording || startPending;
+            recordingBanner.setVisibility(active ? View.VISIBLE : View.GONE);
+            recordTime.setText((paused ? "Paused  " : "Recording  ") + duration(elapsed / 1000));
+            recordStatus.setText(stopPending ? status : "Tap to return to the recorder");
+            recordButton.setEnabled(!stopPending);
+        }
+        if (screen == Screen.RECORDING && pauseButton != null) {
+            recordTime.setText(recorderTime(elapsed));
+            recordStatus.setText(status);
+            pauseButton.setKind(paused ? RecorderButton.Kind.RESUME : RecorderButton.Kind.PAUSE);
+            pauseButton.setEnabled(recording && started && !stopPending);
+            stopButton.setEnabled(recording && started && !stopPending);
+            waveform.update(RecordingService.levels, paused);
+        }
+    }
+
+    /** "00:16.4", with minutes dimmed until the first minute passes; hours appear when needed. */
+    private CharSequence recorderTime(long millis) {
+        long tenths = millis / 100;
+        long seconds = tenths / 10;
+        String head = seconds >= 3600
+            ? String.format(Locale.US, "%d:%02d:", seconds / 3600, seconds / 60 % 60)
+            : String.format(Locale.US, "%02d:", seconds / 60);
+        String tail = String.format(Locale.US, "%02d.%d", seconds % 60, tenths % 10);
+        android.text.SpannableString text = new android.text.SpannableString(head + tail);
+        if (seconds < 60) {
+            text.setSpan(new android.text.style.ForegroundColorSpan(0xffcfd3cf), 0, head.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return text;
     }
 
     private void refreshStatus() {
@@ -446,7 +601,7 @@ public final class MainActivity extends Activity {
                     + ". Android also mutes the microphone for other apps during calls, so Fieldnotes can't record them.")
                 .setPositiveButton("Keep recording", null)
                 .setNegativeButton("Stop recording", (dialog, which) -> {
-                    if (RecordingService.running) pressRecord();
+                    if (RecordingService.running) stopNow();
                 }).show();
         }
         if (recording && RecordingService.microphoneSilenced && !micSilenceWarned) {
@@ -457,8 +612,13 @@ public final class MainActivity extends Activity {
                     + "speakerphone. This recording will be silent until the call or other app stops.")
                 .setPositiveButton("Keep recording", null)
                 .setNegativeButton("Stop recording", (dialog, which) -> {
-                    if (RecordingService.running) pressRecord();
+                    if (RecordingService.running) stopNow();
                 }).show();
+        }
+        if (screen == Screen.RECORDING && !recording && !startPending && !stopPending) {
+            if (saveDialog != null) saveDialog.dismiss();
+            showHome();
+            return;
         }
         if (screen == Screen.HOME && !recording && (wasRecording || lastRecordingSeen != RecordingService.lastSaved)) {
             showHome();
