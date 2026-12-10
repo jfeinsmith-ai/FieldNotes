@@ -43,6 +43,8 @@ public final class RecordingService extends Service {
     static volatile boolean running;
     /** Recorded time; paused stretches don't count. Not started until the first audio arrives. */
     static final RecordingClock clock = new RecordingClock();
+    /** About 25 seconds of loudness for the live waveform. */
+    static final LevelHistory levels = new LevelHistory(256);
     static volatile File active;
     static volatile File lastSaved;
     static volatile String error;
@@ -74,6 +76,7 @@ public final class RecordingService extends Service {
         if (running) return START_NOT_STICKY;
         RecordingSource requested = RecordingSource.parse(intent.getStringExtra(EXTRA_SOURCE));
         clock.reset();
+        levels.clear();
         error = null;
         phoneAudioSilent = false;
         microphoneSilenced = false;
@@ -316,6 +319,7 @@ public final class RecordingService extends Service {
                 if (phoneSamplesSeen >= SILENCE_WARNING_SAMPLES) phoneAudioSilent = true;
             }
             if (microphone != null && ++chunks % 10 == 0) microphoneSilenced = silenced(microphone);
+            levels.add(out, count);
             AudioMixer.toLittleEndian(out, count, bytes);
             audio.write(bytes, 0, 2 * count);
             written += 2L * count;
