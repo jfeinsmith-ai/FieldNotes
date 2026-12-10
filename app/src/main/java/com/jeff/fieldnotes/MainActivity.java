@@ -76,7 +76,13 @@ public final class MainActivity extends Activity {
     private Screen screen;
     private TextView recordTime;
     private TextView recordStatus;
-    private Button recordButton;
+    private RecorderButton recordButton;
+    private RecorderButton pauseButton;
+    private RecorderButton stopButton;
+    private View recordControl;
+    private View pauseControl;
+    private View stopControl;
+    private TextView pauseCaption;
     private Button phoneAudioButton;
     /** The source the next recording will use, kept while Android asks for permissions and capture approval. */
     private RecordingSource pendingSource = RecordingSource.MICROPHONE;
@@ -197,6 +203,12 @@ public final class MainActivity extends Activity {
         recordTime = null;
         recordStatus = null;
         recordButton = null;
+        pauseButton = null;
+        stopButton = null;
+        recordControl = null;
+        pauseControl = null;
+        stopControl = null;
+        pauseCaption = null;
         phoneAudioButton = null;
         jobStatus = null;
         summaryStatus = null;
@@ -258,8 +270,16 @@ public final class MainActivity extends Activity {
         add(recorder, recordTime, 6);
         recordStatus = label("Ready to record", 14, 0xffd3e7d8, false);
         add(recorder, recordStatus, 6);
-        recordButton = button("Start recording", false, this::pressRecord);
-        add(recorder, recordButton, 17);
+        LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER);
+        recordButton = new RecorderButton(this, RecorderButton.Kind.RECORD, this::pressRecord);
+        recordControl = control(controls, recordButton, label("Record", 13, SURFACE, true), 80);
+        pauseButton = new RecorderButton(this, RecorderButton.Kind.PAUSE, this::pressPause);
+        pauseCaption = label("Pause", 13, SURFACE, true);
+        pauseControl = control(controls, pauseButton, pauseCaption, 72);
+        stopButton = new RecorderButton(this, RecorderButton.Kind.STOP, this::pressStop);
+        stopControl = control(controls, stopButton, label("Stop", 13, SURFACE, true), 72);
+        add(recorder, controls, 17);
         phoneAudioButton = button("Record phone audio", false, this::choosePhoneAudio);
         add(recorder, phoneAudioButton, 8);
 
@@ -306,11 +326,45 @@ public final class MainActivity extends Activity {
         updateRecorder();
     }
 
+    /** A round recorder button with its caption underneath, added to the controls row. */
+    private View control(LinearLayout controls, RecorderButton button, TextView caption, int size) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.addView(button, new LinearLayout.LayoutParams(dp(size), dp(size)));
+        caption.setGravity(Gravity.CENTER);
+        caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-2, -2);
+        captionParams.topMargin = dp(6);
+        column.addView(caption, captionParams);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginStart(dp(18));
+        params.setMarginEnd(dp(18));
+        controls.addView(column, params);
+        return column;
+    }
+
+    private void pressStop() {
+        if (!RecordingService.running) return;
+        stopPending = true;
+        startService(new Intent(this, RecordingService.class).setAction(RecordingService.STOP));
+        updateRecorder();
+    }
+
+    private void pressPause() {
+        if (!RecordingService.running || !RecordingService.clock.started()) return;
+        String action = RecordingService.paused() ? RecordingService.RESUME : RecordingService.PAUSE;
+        try {
+            startService(new Intent(this, RecordingService.class).setAction(action));
+        } catch (RuntimeException e) {
+            toast("Could not pause the recording.");
+        }
+        updateRecorder();
+    }
+
     private void pressRecord() {
         if (RecordingService.running) {
-            stopPending = true;
-            startService(new Intent(this, RecordingService.class).setAction(RecordingService.STOP));
-            updateRecorder();
+            pressStop();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -416,16 +470,25 @@ public final class MainActivity extends Activity {
     private void updateRecorder() {
         if (recordButton == null) return;
         boolean recording = RecordingService.running;
-        long start = RecordingService.startedAt;
+        boolean started = RecordingService.clock.started();
+        boolean paused = recording && RecordingService.paused();
         RecordingSource source = recording ? RecordingService.source : pendingSource;
-        recordTime.setText(duration(start == 0 ? 0 : (SystemClock.elapsedRealtime() - start) / 1000));
+        recordTime.setText(duration(RecordingService.clock.elapsed(SystemClock.elapsedRealtime()) / 1000));
         recordStatus.setText(stopPending ? "Saving recording…"
-            : startPending || recording && start == 0 ? source.starting
+            : startPending || recording && !started ? source.starting
+            : paused ? "Paused · tap Continue to keep recording"
             : recording && RecordingService.microphoneSilenced ? source.status + " · microphone muted by Android"
             : recording && RecordingService.phoneAudioSilent ? source.status + " · no phone audio heard"
             : recording ? source.status : "Ready to record");
-        recordButton.setText(recording ? "Stop recording" : "Start recording");
-        recordButton.setEnabled(!startPending && !stopPending);
+        boolean active = recording || startPending;
+        recordControl.setVisibility(active ? View.GONE : View.VISIBLE);
+        pauseControl.setVisibility(active ? View.VISIBLE : View.GONE);
+        stopControl.setVisibility(active ? View.VISIBLE : View.GONE);
+        recordButton.setEnabled(!stopPending);
+        pauseButton.setKind(paused ? RecorderButton.Kind.RESUME : RecorderButton.Kind.PAUSE);
+        pauseCaption.setText(paused ? "Continue" : "Pause");
+        pauseButton.setEnabled(recording && started && !stopPending);
+        stopButton.setEnabled(recording && !stopPending);
         phoneAudioButton.setVisibility(recording || startPending ? View.GONE : View.VISIBLE);
         phoneAudioButton.setEnabled(!stopPending);
     }

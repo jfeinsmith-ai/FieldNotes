@@ -12,8 +12,8 @@ android {
         targetSdk 35
         // Phone builds can drop the emulator ABI to shrink the APK: ./gradlew -PfieldnotesAbis=arm64-v8a assembleRelease
         ndk { abiFilters(*((project.findProperty('fieldnotesAbis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
-        versionCode 29
-        versionName '2.4.0'
+        versionCode 30
+        versionName '2.4.1'
     }
     signingConfigs {
         // The Fieldnotes key signs both variants, so either one installs over the other and keeps the app's data.

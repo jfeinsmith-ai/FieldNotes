@@ -30,6 +30,8 @@ import java.io.IOException;
  */
 public final class RecordingService extends Service {
     static final String STOP = "com.jeff.fieldnotes.STOP_RECORDING";
+    static final String PAUSE = "com.jeff.fieldnotes.PAUSE_RECORDING";
+    static final String RESUME = "com.jeff.fieldnotes.RESUME_RECORDING";
     static final String EXTRA_SOURCE = "source";
     static final String EXTRA_PROJECTION_RESULT = "projectionResult";
     static final String EXTRA_PROJECTION_DATA = "projectionData";
@@ -39,7 +41,8 @@ public final class RecordingService extends Service {
     private static final int CHUNK_SAMPLES = 1600;
 
     static volatile boolean running;
-    static volatile long startedAt;
+    /** Recorded time; paused stretches don't count. Not started until the first audio arrives. */
+    static final RecordingClock clock = new RecordingClock();
     static volatile File active;
     static volatile File lastSaved;
     static volatile String error;
@@ -63,9 +66,14 @@ public final class RecordingService extends Service {
             if (!running) stopSelf();
             return START_NOT_STICKY;
         }
+        if (PAUSE.equals(intent.getAction()) || RESUME.equals(intent.getAction())) {
+            if (running) setPaused(PAUSE.equals(intent.getAction()));
+            else stopSelf();
+            return START_NOT_STICKY;
+        }
         if (running) return START_NOT_STICKY;
         RecordingSource requested = RecordingSource.parse(intent.getStringExtra(EXTRA_SOURCE));
-        startedAt = 0;
+        clock.reset();
         error = null;
         phoneAudioSilent = false;
         microphoneSilenced = false;
@@ -111,6 +119,21 @@ public final class RecordingService extends Service {
         stopRequested = true;
     }
 
+    /**
+     * Pauses or continues the recording. The recorder thread notices within 100 ms and releases or reopens the
+     * microphone; the clock and notification change right away so the screen never shows time that isn't saved.
+     */
+    private void setPaused(boolean pause) {
+        long now = SystemClock.elapsedRealtime();
+        boolean changed = pause ? clock.pause(now) : clock.resume(now);
+        if (!changed) return;
+        getSystemService(android.app.NotificationManager.class).notify(NOTIFICATION_ID, notification(source));
+    }
+
+    static boolean paused() {
+        return clock.paused();
+    }
+
     @Override public void onDestroy() {
         requestStop();
         super.onDestroy();
@@ -125,11 +148,22 @@ public final class RecordingService extends Service {
     private Notification notification(RecordingSource recording) {
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, RecordingService.class)
             .setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        return Notifications.ongoing(this, CHANNEL, "Recording", recording.notificationTitle,
-                "Tap to return to the recorder.")
-            .setUsesChronometer(true)
-            .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
-            .build();
+        boolean paused = clock.paused();
+        PendingIntent toggle = PendingIntent.getService(this, 2, new Intent(this, RecordingService.class)
+            .setAction(paused ? RESUME : PAUSE), PendingIntent.FLAG_IMMUTABLE);
+        long recorded = clock.elapsed(SystemClock.elapsedRealtime());
+        Notification.Builder builder = Notifications.ongoing(this, CHANNEL, "Recording",
+                paused ? "Recording paused" : recording.notificationTitle,
+                paused ? "Tap Continue to keep recording." : "Tap to return to the recorder.")
+            .addAction(new Notification.Action.Builder(null, paused ? "Continue" : "Pause", toggle).build())
+            .addAction(new Notification.Action.Builder(null, "Stop", stop).build());
+        if (paused) {
+            builder.setShowWhen(false).setUsesChronometer(false);
+        } else {
+            // The chronometer counts up from "when", so backdate it by the time already recorded.
+            builder.setShowWhen(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - recorded);
+        }
+        return builder.build();
     }
 
     private AudioRecord openMicrophone() throws IOException {
@@ -208,7 +242,7 @@ public final class RecordingService extends Service {
                 if (phone != null && phone.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                     throw new IOException("Android did not start capturing phone audio.");
                 }
-                startedAt = SystemClock.elapsedRealtime();
+                clock.start(SystemClock.elapsedRealtime());
                 capture(microphone, phone, audio);
             }
         } catch (IOException | RuntimeException e) {
@@ -235,7 +269,7 @@ public final class RecordingService extends Service {
                 stopProjection();
                 active = null;
                 running = false;
-                startedAt = 0;
+                clock.reset();
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
             });
@@ -254,6 +288,11 @@ public final class RecordingService extends Service {
         long chunks = 0;
         boolean phoneHeard = false;
         while (!stopRequested && written + bytes.length <= Wave.MAX_DATA_BYTES) {
+            if (clock.paused()) {
+                waitWhilePaused(microphone, phone);
+                if (mixer != null) mixer = new AudioMixer(Wave.SAMPLE_RATE);
+                continue;
+            }
             AudioRecord lead = microphone != null ? microphone : phone;
             int count = lead.read(samples, 0, samples.length);
             if (count < 0) {
@@ -280,6 +319,33 @@ public final class RecordingService extends Service {
             AudioMixer.toLittleEndian(out, count, bytes);
             audio.write(bytes, 0, 2 * count);
             written += 2L * count;
+        }
+    }
+
+    /**
+     * Stops the recorders while paused, so the microphone indicator goes off and nothing is captured, then starts
+     * them again. Nothing is written for the paused stretch: the saved file simply skips it.
+     */
+    private void waitWhilePaused(AudioRecord microphone, AudioRecord phone) throws IOException {
+        if (microphone != null) microphone.stop();
+        if (phone != null) phone.stop();
+        microphoneSilenced = false;
+        while (clock.paused() && !stopRequested) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        if (stopRequested) return;
+        if (microphone != null) microphone.startRecording();
+        if (phone != null) phone.startRecording();
+        if (microphone != null && microphone.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+            throw new IOException("Android did not restart the microphone after the pause.");
+        }
+        if (phone != null && phone.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+            throw new IOException("Android did not restart phone audio after the pause.");
         }
     }
 
