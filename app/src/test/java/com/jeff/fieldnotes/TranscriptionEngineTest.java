@@ -72,4 +72,26 @@ public class TranscriptionEngineTest {
         assertEquals("Fieldnotes 2.3.1 (build 18)", AppVersion.label("2.3.1", 18));
         assertEquals("Fieldnotes unknown (build 0)", AppVersion.label(null, 0));
     }
+
+    @Test
+    public void assemblyAiIsASelectableCloudEngine() {
+        assertEquals(TranscriptionEngine.ASSEMBLYAI, TranscriptionEngine.fromPreference("ASSEMBLYAI"));
+        assertTrue(TranscriptionEngine.ASSEMBLYAI.cloud());
+        assertFalse(TranscriptionEngine.ON_DEVICE.cloud());
+        assertEquals(TranscriptionEngine.ON_DEVICE,
+            TranscriptionEngine.effective(TranscriptionEngine.ASSEMBLYAI, false));
+        assertEquals(TranscriptionEngine.ASSEMBLYAI,
+            TranscriptionEngine.effective(TranscriptionEngine.ASSEMBLYAI, true));
+        assertTrue(TranscriptionEngine.ASSEMBLYAI.newRequest() instanceof AssemblyAiTranscription);
+        assertTrue(TranscriptionEngine.ELEVENLABS.newRequest() instanceof ElevenLabsTranscription);
+        assertEquals(6, TranscriptionEngine.ASSEMBLYAI.keytermWords());
+        assertEquals(5, TranscriptionEngine.ELEVENLABS.keytermWords());
+    }
+
+    @Test
+    public void assemblyAiNoticesNameAssemblyAi() {
+        assertTrue(TranscriptionEngine.ASSEMBLYAI.noKeyNoticeFor("Small English").startsWith("No AssemblyAI API key"));
+        assertTrue(TranscriptionEngine.ASSEMBLYAI.limitNoticeFor("insufficient balance, HTTP 401", "Small English")
+            .startsWith("AssemblyAI hit a usage limit (insufficient balance, HTTP 401)"));
+    }
 }

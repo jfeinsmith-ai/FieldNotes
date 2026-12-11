@@ -22,21 +22,27 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
-final class ElevenLabsTranscription {
+final class ElevenLabsTranscription implements CloudTranscriber {
     static final String TITLE = "ElevenLabs · Scribe v3";
     private static final String ENDPOINT = "https://api.elevenlabs.io/v1/speech-to-text";
     private volatile HttpsPost connection;
     private volatile boolean cancelled;
 
     static List<String> parseKeyterms(String input) throws IOException {
+        return parseKeyterms(input, 5);
+    }
+
+    /** One keyterm per line, at most 50 characters and {@code maxWords} words each, duplicates dropped. */
+    static List<String> parseKeyterms(String input, int maxWords) throws IOException {
         Set<String> terms = new LinkedHashSet<>();
         for (String line : input.split("\\R")) {
             String term = Normalizer.normalize(line, Normalizer.Form.NFKC)
                 .replaceAll("[\\s\\p{Z}]+", " ").trim();
             if (term.isEmpty()) continue;
-            if (term.codePointCount(0, term.length()) > 50 || term.split(" ").length > 5
+            if (term.codePointCount(0, term.length()) > 50 || term.split(" ").length > maxWords
                 || term.chars().anyMatch(c -> c < 32 || "<>{}[]\\".indexOf(c) >= 0)) {
-                throw new IOException("Use up to 50 characters and five words per keyterm. Remove brackets and backslashes.");
+                throw new IOException("Use up to 50 characters and " + (maxWords == 5 ? "five" : maxWords == 6 ? "six" : maxWords)
+                    + " words per keyterm. Remove brackets and backslashes.");
             }
             terms.add(term);
             if (terms.size() > 1000) throw new IOException("Enter up to 1,000 keyterms.");
@@ -44,7 +50,7 @@ final class ElevenLabsTranscription {
         return new ArrayList<>(terms);
     }
 
-    synchronized void cancel() {
+    @Override public synchronized void cancel() {
         cancelled = true;
         HttpsPost active = connection;
         if (active != null) active.cancel();
@@ -54,7 +60,7 @@ final class ElevenLabsTranscription {
         if (cancelled) throw new CancellationException();
     }
 
-    Transcript transcribe(File audio, String key, boolean speakers, List<String> terms, Consumer<String> status)
+    @Override public Transcript transcribe(File audio, String key, boolean speakers, List<String> terms, Consumer<String> status)
             throws IOException {
         long size = audio.length();
         if (size - Wave.HEADER_BYTES < Wave.SAMPLE_RATE / 5) {
@@ -131,12 +137,9 @@ final class ElevenLabsTranscription {
      * A usage, quota or rate limit on the ElevenLabs account. Fieldnotes falls back to on-device transcription
      * and tells the user why.
      */
-    static final class UsageLimit extends UserError {
-        final String reason;
-
+    static final class UsageLimit extends CloudTranscriber.UsageLimit {
         UsageLimit(String reason) {
-            super("ElevenLabs hit a usage limit (" + reason + ").");
-            this.reason = reason;
+            super("ElevenLabs", reason);
         }
     }
 
