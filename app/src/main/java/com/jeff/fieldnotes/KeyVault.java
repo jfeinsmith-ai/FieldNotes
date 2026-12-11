@@ -23,6 +23,8 @@ final class KeyVault {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     /** The ElevenLabs key. Its alias and file name are unchanged, so keys saved by earlier versions still work. */
     static final KeyVault ELEVENLABS = new KeyVault("fieldnotes-elevenlabs", "elevenlabs-key.enc", "ElevenLabs");
+    /** The AssemblyAI key, stored the same way with its own Keystore key. */
+    static final KeyVault ASSEMBLYAI = new KeyVault("fieldnotes-assemblyai", "assemblyai-key.enc", "AssemblyAI");
     final String alias;
     final String filename;
     final String service;

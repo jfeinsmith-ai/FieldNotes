@@ -25,10 +25,10 @@ public final class CloudTranscriptionService extends Service {
         job = pending;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         try {
-            startForeground(NOTIFICATION, notification("Uploading to ElevenLabs…"),
+            startForeground(NOTIFICATION, notification(pending.engine.provider, "Uploading to " + pending.engine.provider + "…"),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } catch (RuntimeException error) {
-            Transcription.finishCloud(pending, "Android could not start the ElevenLabs upload.");
+            Transcription.finishCloud(pending, "Android could not start the " + pending.engine.provider + " upload.");
             job = null;
             stopSelf(startId);
             return START_NOT_STICKY;
@@ -38,18 +38,18 @@ public final class CloudTranscriptionService extends Service {
         new Thread(() -> {
             try {
                 pending.run(getApplicationContext(), status -> {
-                    if (!status.contains("%")) notifications.notify(NOTIFICATION, notification(status));
+                    if (!status.contains("%")) notifications.notify(NOTIFICATION, notification(pending.engine.provider, status));
                 });
             } finally {
                 handler.removeCallbacks(timeout);
                 stopSelf(startId);
             }
-        }, "elevenlabs-transcription").start();
+        }, "cloud-transcription").start();
         return START_NOT_STICKY;
     }
 
-    private Notification notification(String status) {
-        return Notifications.ongoing(this, CHANNEL, "ElevenLabs transcription", "Fieldnotes", status).build();
+    private Notification notification(String provider, String status) {
+        return Notifications.ongoing(this, CHANNEL, "Cloud transcription", provider + " transcription", status).build();
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {
