@@ -45,20 +45,21 @@ final class Transcription {
         return true;
     }
 
-    static synchronized boolean startCloud(Context context, File recording, boolean separateSpeakers, List<String> terms) {
+    static synchronized boolean startCloud(Context context, TranscriptionEngine engine, File recording,
+                                           boolean separateSpeakers, List<String> terms) {
         if (current != null || LocalSummaries.current != null) return false;
         cancel = false;
         completed = null;
         cloudPreviewReady = false;
-        message = "Preparing ElevenLabs upload…";
+        message = "Preparing " + engine.provider + " upload…";
         current = recording;
         clearNotice(recording);
-        cloud = new CloudJob(recording, separateSpeakers, terms);
+        cloud = new CloudJob(engine, recording, separateSpeakers, terms);
         try {
             context.startForegroundService(new Intent(context, CloudTranscriptionService.class));
             return true;
         } catch (RuntimeException error) {
-            finishCloud(cloud, "Android could not start the ElevenLabs upload.");
+            finishCloud(cloud, "Android could not start the " + engine.provider + " upload.");
             return false;
         }
     }
@@ -75,31 +76,36 @@ final class Transcription {
 
     static synchronized void finishCloud(CloudJob job, String status) {
         if (cloud != job) return;
-        message = cancel ? "ElevenLabs request stopped on this phone. Check usage before retrying." : status;
+        message = cancel ? job.engine.provider + " request stopped on this phone. Check usage before retrying."
+            : status;
         completed = job.recording;
         cloud = null;
         current = null;
     }
 
     static final class CloudJob {
+        final TranscriptionEngine engine;
         final File recording;
         private final boolean separateSpeakers;
         private final List<String> terms;
-        private final ElevenLabsTranscription request = new ElevenLabsTranscription();
+        private final CloudTranscriber request;
         private boolean started;
 
-        CloudJob(File recording, boolean separateSpeakers, List<String> terms) {
+        CloudJob(TranscriptionEngine engine, File recording, boolean separateSpeakers, List<String> terms) {
+            this.engine = engine;
+            this.request = engine.newRequest();
             this.recording = recording;
             this.separateSpeakers = separateSpeakers;
             this.terms = List.copyOf(terms);
         }
 
         void run(Context context, java.util.function.Consumer<String> progress) {
-            String status = "ElevenLabs could not finish. Check your connection and usage before retrying.";
+            String provider = engine.provider;
+            String status = provider + " could not finish. Check your connection and usage before retrying.";
             String limit = null;
             try {
                 checkCancelled();
-                String key = KeyVault.ELEVENLABS.read(context);
+                String key = engine.vault().read(context);
                 Transcript transcript = request.transcribe(NoteStore.audio(recording), key, separateSpeakers, terms, update -> {
                     if (!cancelled()) {
                         message = update;
@@ -108,15 +114,15 @@ final class Transcription {
                 });
                 synchronized (Transcription.class) {
                     checkCancelled();
-                    if (transcript.turns.isEmpty()) status = "ElevenLabs found no speech.";
+                    if (transcript.turns.isEmpty()) status = provider + " found no speech.";
                     else {
                         transcript.savePreview(recording);
                         cloudPreviewReady = true;
-                        status = "ElevenLabs transcript ready to review.";
+                        status = provider + " transcript ready to review.";
                     }
                     finishCloud(this, status);
                 }
-            } catch (ElevenLabsTranscription.UsageLimit error) {
+            } catch (CloudTranscriber.UsageLimit error) {
                 limit = error.reason;
             } catch (UserError error) {
                 status = error.getMessage();
@@ -127,18 +133,19 @@ final class Transcription {
             }
         }
 
-        /** Hands the job to on-device transcription after an ElevenLabs usage limit, with a visible notice. */
+        /** Hands the job to on-device transcription after a cloud usage limit, with a visible notice. */
         private boolean fallBackToDevice(Context context, String reason, java.util.function.Consumer<String> progress) {
             SpeechModels model = SpeechModels.selected(context);
-            String notice = TranscriptionEngine.limitNotice(reason, model.title);
+            String notice = engine.limitNoticeFor(reason, model.title);
             synchronized (Transcription.class) {
                 if (cloud != this || cancel) return false;
                 cloud = null;
-                message = "ElevenLabs hit a usage limit. Transcribing on this phone instead…";
+                message = engine.provider + " hit a usage limit. Transcribing on this phone instead…";
             }
             progress.accept(message);
             saveNotice(recording, notice);
-            Transcription.run(context, recording, model, Transcript.exists(recording), separateSpeakers, notice);
+            Transcription.run(context, recording, model, Transcript.exists(recording), separateSpeakers,
+                engine.provider);
             return true;
         }
 
@@ -182,7 +189,7 @@ final class Transcription {
         run(context, recording, choice, preview, separateSpeakers, null);
     }
 
-    /** {@code fallback} is the notice shown when this on-device run replaces ElevenLabs. */
+    /** {@code fallback} names the cloud service this on-device run replaces after a usage limit, or is null. */
     private static void run(Context context, File recording, SpeechModels choice, boolean preview,
                                       boolean separateSpeakers, String fallback) {
         boolean produced = false;
@@ -238,7 +245,7 @@ final class Transcription {
                     produced = true;
                     message = "Transcript ready.";
                 }
-                if (fallback != null) message = "Transcribed on this phone: ElevenLabs hit a usage limit. " + message;
+                if (fallback != null) message = "Transcribed on this phone: " + fallback + " hit a usage limit. " + message;
             }
         } catch (CancellationException e) {
             message = "Transcription cancelled.";

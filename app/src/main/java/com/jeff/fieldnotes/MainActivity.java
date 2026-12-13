@@ -749,15 +749,15 @@ public final class MainActivity extends Activity {
                                 .filter(choice -> choice.title.equals(transcript.model) && choice.installed(this))
                                 .findFirst().orElseGet(() -> SpeechModels.selected(this));
                             if (!openPendingPreview(recording)) {
-                                boolean cloudFirst = TranscriptionEngine.selected(this) == TranscriptionEngine.ELEVENLABS;
-                                String device = "On-device · " + model.title;
+                                java.util.List<TranscriptionEngine> engines = engineChoices();
+                                String[] labels = engines.stream().map(choice -> choice.cloud() ? choice.title
+                                    : "On-device · " + model.title).toArray(String[]::new);
                                 new AlertDialog.Builder(this).setTitle("Transcription engine")
-                                    .setItems(cloudFirst ? new String[]{"ElevenLabs Cloud", device}
-                                            : new String[]{device, "ElevenLabs Cloud"},
-                                        (dialog, choice) -> {
-                                            if ((choice == 0) == cloudFirst) showCloudOptions(recording);
-                                            else reviewOrStartTranscription(recording, model);
-                                        }).setNegativeButton("Cancel", null).show();
+                                    .setItems(labels, (dialog, choice) -> {
+                                        TranscriptionEngine picked = engines.get(choice);
+                                        if (picked.cloud()) showCloudOptions(recording, picked);
+                                        else reviewOrStartTranscription(recording, model);
+                                    }).setNegativeButton("Cancel", null).show();
                             }
                             return true;
                         });
@@ -817,26 +817,30 @@ public final class MainActivity extends Activity {
                     android.widget.Switch separate = separateSpeakersSwitch();
                     add(status, separate, 0);
                     TranscriptionEngine engine = TranscriptionEngine.selected(this);
-                    boolean hasKey = KeyVault.ELEVENLABS.configured(this);
-                    String using = TranscriptionEngine.effective(engine, hasKey) == TranscriptionEngine.ELEVENLABS
-                        ? "Uses ElevenLabs Cloud."
-                        : engine == TranscriptionEngine.ELEVENLABS
-                        ? "No ElevenLabs key saved, so this uses " + SpeechModels.selected(this).title + " on this phone."
+                    boolean hasKey = engine.cloud() && engine.vault().configured(this);
+                    String using = TranscriptionEngine.effective(engine, hasKey).cloud()
+                        ? "Uses " + engine.title + "."
+                        : engine.cloud()
+                        ? "No " + engine.provider + " key saved, so this uses " + SpeechModels.selected(this).title
+                            + " on this phone."
                         : "Uses " + SpeechModels.selected(this).title + " on this phone.";
                     add(status, label(using, 14, MUTED, false), 8);
                     transcribeButton = button("Transcribe audio", true,
                         () -> transcribeWithDefault(recording, separate.isChecked()));
                     transcribeButton.setEnabled(!jobsBusy());
                     add(status, transcribeButton, 10);
-                    if (engine == TranscriptionEngine.ELEVENLABS) {
-                        add(status, button("ElevenLabs with keywords", false, () -> showCloudOptions(recording)), 8);
+                    if (engine.cloud()) {
+                        add(status, button(engine.provider + " with keywords", false,
+                            () -> showCloudOptions(recording, engine)), 8);
                         add(status, button("Transcribe on this phone instead", false, () -> {
                             if (!openPendingPreview(recording)) {
                                 startTranscription(recording, SpeechModels.selected(this), false, separate.isChecked());
                             }
                         }), 8);
-                    } else {
-                        add(status, button("ElevenLabs Cloud", false, () -> showCloudOptions(recording)), 8);
+                    }
+                    for (TranscriptionEngine other : TranscriptionEngine.cloudEngines()) {
+                        if (other == engine) continue;
+                        add(status, button(other.title, false, () -> showCloudOptions(recording, other)), 8);
                     }
                 } else {
                     add(status, label("Transcript ready.", 17, INK, true), 0);
@@ -1161,12 +1165,23 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** "Transcribe audio": ElevenLabs by default, on-device when chosen in Settings or when no key is saved. */
+    /** The engines for "Re-transcribe audio": the one chosen in Settings first, then on-device, then the others. */
+    private java.util.List<TranscriptionEngine> engineChoices() {
+        TranscriptionEngine chosen = TranscriptionEngine.selected(this);
+        java.util.List<TranscriptionEngine> engines = new java.util.ArrayList<>();
+        engines.add(chosen);
+        if (chosen != TranscriptionEngine.ON_DEVICE) engines.add(TranscriptionEngine.ON_DEVICE);
+        for (TranscriptionEngine other : TranscriptionEngine.cloudEngines()) if (other != chosen) engines.add(other);
+        return engines;
+    }
+
+    /** "Transcribe audio": the cloud engine chosen in Settings, on-device when chosen or when no key is saved. */
     private void transcribeWithDefault(File recording, boolean separateSpeakers) {
         if (jobsBusy() || openPendingPreview(recording)) return;
         TranscriptionEngine engine = TranscriptionEngine.selected(this);
-        if (TranscriptionEngine.effective(engine, KeyVault.ELEVENLABS.configured(this)) == TranscriptionEngine.ELEVENLABS) {
-            if (Transcription.startCloud(this, recording, separateSpeakers, java.util.List.of())) {
+        boolean hasKey = engine.cloud() && engine.vault().configured(this);
+        if (TranscriptionEngine.effective(engine, hasKey).cloud()) {
+            if (Transcription.startCloud(this, engine, recording, separateSpeakers, java.util.List.of())) {
                 wasTranscribing = true;
                 showNote(recording, scroll.getScrollY());
             } else {
@@ -1176,9 +1191,9 @@ public final class MainActivity extends Activity {
         }
         SpeechModels model = SpeechModels.selected(this);
         startTranscription(recording, model, false, separateSpeakers);
-        if (engine == TranscriptionEngine.ELEVENLABS && recording.equals(Transcription.current)) {
-            Transcription.saveNotice(recording, TranscriptionEngine.noKeyNotice(model.title));
-            toast("No ElevenLabs key saved. Transcribing on this phone.");
+        if (engine.cloud() && recording.equals(Transcription.current)) {
+            Transcription.saveNotice(recording, engine.noKeyNoticeFor(model.title));
+            toast("No " + engine.provider + " key saved. Transcribing on this phone.");
             showNote(recording, scroll.getScrollY());
         }
     }
@@ -1203,16 +1218,20 @@ public final class MainActivity extends Activity {
                 (dialog, which) -> startTranscription(recording, model, true, separate.isChecked())).show();
     }
 
-    private void showCloudOptions(File recording) {
+    private void showCloudOptions(File recording, TranscriptionEngine engine) {
         if (jobsBusy() || openPendingPreview(recording)) return;
-        if (!KeyVault.ELEVENLABS.configured(this)) {
-            editElevenLabsKey(() -> showCloudOptions(recording));
+        if (!engine.vault().configured(this)) {
+            editApiKey(engine.vault(), keyHint(engine), () -> showCloudOptions(recording, engine));
             return;
         }
         LinearLayout options = card(SURFACE, 0);
         String duration = duration(Wave.seconds(NoteStore.audio(recording)));
         add(options, label("Recording length · " + duration, 15, INK, true), 0);
-        add(options, label("Fieldnotes sends this recording and any keywords below to ElevenLabs for batch transcription. Your ElevenLabs account is billed for the request.", 14, MUTED, false), 6);
+        add(options, label("Fieldnotes sends this recording and any keywords below to " + engine.provider
+            + " for batch transcription. Your " + engine.provider + " account is billed for the request."
+            + (engine == TranscriptionEngine.ASSEMBLYAI
+            ? " Fieldnotes deletes the transcript from AssemblyAI once it is back on this phone." : ""),
+            14, MUTED, false), 6);
         android.widget.Switch separate = separateSpeakersSwitch();
         add(options, separate, 8);
         add(options, label("Keywords and phrases", 16, INK, true), 8);
@@ -1225,13 +1244,14 @@ public final class MainActivity extends Activity {
         add(options, keywords, 6);
         ScrollView container = new ScrollView(this);
         container.addView(options);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("ElevenLabs Cloud").setView(container)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(engine.title).setView(container)
             .setNegativeButton("Cancel", null).setPositiveButton("Upload and transcribe", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             if (jobsBusy()) return;
             try {
-                java.util.List<String> terms = ElevenLabsTranscription.parseKeyterms(keywords.getText().toString());
-                if (Transcription.startCloud(this, recording, separate.isChecked(), terms)) {
+                java.util.List<String> terms = ElevenLabsTranscription.parseKeyterms(keywords.getText().toString(),
+                    engine.keytermWords());
+                if (Transcription.startCloud(this, engine, recording, separate.isChecked(), terms)) {
                     dialog.dismiss();
                     wasTranscribing = true;
                     showNote(recording, scroll.getScrollY());
@@ -1245,9 +1265,11 @@ public final class MainActivity extends Activity {
 
     private static final String ELEVENLABS_KEY_HINT =
         "Create a key with Speech to Text access in your ElevenLabs dashboard.";
+    private static final String ASSEMBLYAI_KEY_HINT =
+        "Copy the API key from the API Keys page of your AssemblyAI dashboard.";
 
-    private void editElevenLabsKey(Runnable onSaved) {
-        editApiKey(KeyVault.ELEVENLABS, ELEVENLABS_KEY_HINT, onSaved);
+    private static String keyHint(TranscriptionEngine engine) {
+        return engine == TranscriptionEngine.ASSEMBLYAI ? ASSEMBLYAI_KEY_HINT : ELEVENLABS_KEY_HINT;
     }
 
     /** The one key entry dialog for every service: hidden text, no autofill, no screenshots, saved encrypted. */
@@ -1710,11 +1732,11 @@ public final class MainActivity extends Activity {
             else showHome();
         });
         add(page, label("Transcription engine", 29, FOREST, true), 20);
-        add(page, label("Used by Transcribe audio. If ElevenLabs hits a usage limit, Fieldnotes switches to "
+        add(page, label("Used by Transcribe audio. If a cloud engine hits a usage limit, Fieldnotes switches to "
             + "on-device transcription and tells you.", 16, MUTED, false), 6);
         TranscriptionEngine engine = TranscriptionEngine.selected(this);
-        boolean keySaved = KeyVault.ELEVENLABS.configured(this);
         for (TranscriptionEngine choice : TranscriptionEngine.values()) {
+            boolean keySaved = choice.cloud() && choice.vault().configured(this);
             LinearLayout engineCard = card(SURFACE, BORDER);
             add(page, engineCard, 12);
             settingsRadio(engineCard, choice == TranscriptionEngine.ELEVENLABS ? choice.title + " (default)"
@@ -1724,9 +1746,9 @@ public final class MainActivity extends Activity {
             });
             String detail = choice == TranscriptionEngine.ON_DEVICE
                 ? "Private and offline, using the model below."
-                : keySaved ? "Sends recordings to ElevenLabs with your API key."
+                : keySaved ? "Sends recordings to " + choice.provider + " with your API key."
                 : "No API key saved yet. Until you add one below, Fieldnotes transcribes on this phone.";
-            add(engineCard, label(detail, 14, choice == TranscriptionEngine.ELEVENLABS && !keySaved ? RED : MUTED,
+            add(engineCard, label(detail, 14, choice.cloud() && !keySaved && choice == engine ? RED : MUTED,
                 false), 4);
         }
 
@@ -1772,6 +1794,10 @@ public final class MainActivity extends Activity {
         add(page, label("ElevenLabs Cloud", 24, FOREST, true), 22);
         add(page, label("The default transcription engine. Uses your own ElevenLabs API key.", 15, MUTED, false), 5);
         addKeyButtons(page, KeyVault.ELEVENLABS, ELEVENLABS_KEY_HINT, null, () -> {});
+        add(page, label("AssemblyAI Cloud", 24, FOREST, true), 22);
+        add(page, label("Universal speech-to-text (AssemblyAI-STT-3.7). Uses your own AssemblyAI API key. "
+            + "Fieldnotes deletes each transcript from AssemblyAI after downloading it.", 15, MUTED, false), 5);
+        addKeyButtons(page, KeyVault.ASSEMBLYAI, ASSEMBLYAI_KEY_HINT, null, () -> {});
         showSummarySettings();
         showExportFolderSettings();
         add(page, label("About", 24, FOREST, true), 22);
