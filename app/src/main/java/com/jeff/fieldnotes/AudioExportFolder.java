@@ -158,6 +158,30 @@ final class AudioExportFolder {
         return type == null ? "audio/x-wav" : type;
     }
 
+    /**
+     * The names of the files in the export folder, or null when it can't be listed (no grant,
+     * folder gone). Runs off the main thread.
+     */
+    static Set<String> names(Context context, Uri tree) {
+        Set<String> names = new HashSet<>();
+        try {
+            String root = DocumentsContract.getTreeDocumentId(tree);
+            Uri list = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root);
+            try (Cursor rows = context.getContentResolver().query(list,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+                if (rows == null) return null;
+                while (rows.moveToNext()) {
+                    String child = rows.getString(0);
+                    if (child != null) names.add(child);
+                }
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("Fieldnotes", "Could not list the export folder", e);
+            return null;
+        }
+        return names;
+    }
+
     private static Set<String> children(ContentResolver resolver, Uri tree, String root) {
         Set<String> names = new HashSet<>();
         Uri list = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root);

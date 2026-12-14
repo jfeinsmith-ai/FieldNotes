@@ -113,6 +113,9 @@ public final class MainActivity extends Activity {
     /** The recording to save once the export folder is picked, or null when the pick came from Settings. */
     private File pendingFolderExport;
     private boolean savingToFolder;
+    /** The folder badge on each row of the recordings list; its tag is whether the audio is in the folder. */
+    private final java.util.Map<File, TextView> folderBadges = new java.util.HashMap<>();
+    private int homeGeneration;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -291,6 +294,10 @@ public final class MainActivity extends Activity {
             startActivityForResult(picker, IMPORT_WAV);
         }));
         add(page, recordingsHeader, 29);
+        folderBadges.clear();
+        homeGeneration++;
+        Uri exportUri = AudioExportFolder.folder(this);
+        String exportFolder = exportUri == null ? null : exportUri.toString();
         try {
             File[] recordings = store.listRecordings(RecordingService.active);
             if (recordings.length == 0) {
@@ -305,19 +312,14 @@ public final class MainActivity extends Activity {
                     : Transcript.exists(recording) ? "Transcript ready" : "Audio saved";
                 String date = NoteStore.entryTime(recording).display();
                 String name = NoteStore.read(NoteStore.displayName(recording));
-                LinearLayout item = listItem(name.isBlank() ? date : name,
+                String title = name.isBlank() ? date : name;
+                LinearLayout item = recordingRow(recording, title,
                     (name.isBlank() ? "" : date + "  ·  ") + duration(Wave.seconds(NoteStore.audio(recording)))
                         + "  ·  " + state,
-                    () -> showNote(recording));
-                item.getChildAt(0).setOnClickListener(view -> showNote(recording));
-                allowRename(item.getChildAt(0), recording, () -> {
-                    int position = scroll.getScrollY();
-                    showHome();
-                    ScrollView view = scroll;
-                    view.post(() -> view.scrollTo(0, position));
-                });
+                    exportFolder);
                 add(page, item, 8);
             }
+            checkFolderCopies(exportFolder, recordings);
         } catch (IOException e) {
             add(page, label(e.getMessage(), 14, RED, false), 10);
         }
@@ -328,6 +330,102 @@ public final class MainActivity extends Activity {
             Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         placeRecordButton();
         updateRecorder();
+    }
+
+    /** A row of the recordings list: name and details, the folder badge, and a delete button on the right. */
+    private LinearLayout recordingRow(File recording, String title, String subtitle, String exportFolder) {
+        LinearLayout item = row();
+        item.setBackground(ripple(SURFACE, 16, BORDER));
+        item.setPadding(dp(16), dp(14), dp(4), dp(14));
+        item.setFocusable(true);
+        item.setOnClickListener(view -> showNote(recording));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = label(title, 16, INK, true);
+        heading.setOnClickListener(view -> showNote(recording));
+        allowRename(heading, recording, this::refreshHome);
+        add(text, heading, 0);
+        add(text, label(subtitle, 13, MUTED, false), 4);
+        TextView badge = label("", 12, MUTED, false);
+        badge.setCompoundDrawablePadding(dp(5));
+        badge.setPadding(dp(7), dp(3), dp(9), dp(3));
+        badge.setGravity(Gravity.CENTER_VERTICAL);
+        folderBadges.put(recording, badge);
+        showFolderBadge(badge, FolderCopies.isSaved(folderMarker(recording), exportFolder,
+            audioExportName(recording), null));
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
+        badgeParams.topMargin = dp(7);
+        text.addView(badge, badgeParams);
+        item.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+
+        ImageView delete = new ImageView(this);
+        delete.setImageResource(R.drawable.ic_delete);
+        delete.setScaleType(ImageView.ScaleType.CENTER);
+        delete.setContentDescription("Delete " + title);
+        delete.setBackground(new RippleDrawable(ColorStateList.valueOf(0x229b322c), null, shape(SURFACE, 24, 0)));
+        delete.setFocusable(true);
+        delete.setOnClickListener(view -> confirmDelete(recording, title, true));
+        item.addView(delete, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        return item;
+    }
+
+    private void showFolderBadge(TextView badge, boolean saved) {
+        badge.setTag(saved);
+        badge.setText(saved ? "Saved to folder" : "Not saved to folder");
+        badge.setTextColor(saved ? FOREST : 0xff7a8a82);
+        badge.setTypeface(saved ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
+        badge.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            saved ? R.drawable.ic_folder_saved : R.drawable.ic_folder_unsaved, 0, 0, 0);
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(12));
+        background.setColor(saved ? MINT : PAPER);
+        if (!saved) background.setStroke(dp(1), 0xffb9c6bd, dp(3), dp(2));
+        badge.setBackground(background);
+        badge.setContentDescription(saved ? "Audio saved to the export folder" : "Audio not saved to the export folder");
+    }
+
+    private static String folderMarker(File recording) {
+        try {
+            return NoteStore.read(FolderCopies.marker(recording));
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /**
+     * Lists the export folder off the main thread and corrects each badge: a file deleted from the
+     * folder clears it, and audio saved before Fieldnotes kept track still counts.
+     */
+    private void checkFolderCopies(String exportFolder, File[] recordings) {
+        Uri folder = AudioExportFolder.folder(this);
+        if (folder == null || exportFolder == null || recordings.length == 0) return;
+        int generation = homeGeneration;
+        android.content.Context app = getApplicationContext();
+        java.util.Map<File, String[]> facts = new java.util.HashMap<>();
+        for (File recording : recordings) facts.put(recording, new String[]{folderMarker(recording), audioExportName(recording)});
+        new Thread(() -> {
+            java.util.Set<String> names = AudioExportFolder.names(app, folder);
+            if (names == null) return;
+            java.util.Map<File, Boolean> saved = new java.util.HashMap<>();
+            for (java.util.Map.Entry<File, String[]> fact : facts.entrySet()) {
+                saved.put(fact.getKey(), FolderCopies.isSaved(fact.getValue()[0], exportFolder, fact.getValue()[1], names));
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || screen != Screen.HOME || generation != homeGeneration) return;
+                for (java.util.Map.Entry<File, Boolean> result : saved.entrySet()) {
+                    TextView badge = folderBadges.get(result.getKey());
+                    if (badge != null) showFolderBadge(badge, result.getValue());
+                }
+            });
+        }, "folder-copies").start();
+    }
+
+    /** Rebuilds the list where the reader was. */
+    private void refreshHome() {
+        int position = scroll.getScrollY();
+        showHome();
+        ScrollView view = scroll;
+        view.post(() -> view.scrollTo(0, position));
     }
 
     private void placeRecordButton() {
@@ -773,7 +871,7 @@ public final class MainActivity extends Activity {
                     return true;
                 });
                 menu.getMenu().add("Delete recording").setEnabled(!transcribing && !generating)
-                    .setOnMenuItemClickListener(item -> { confirmDelete(recording); return true; });
+                    .setOnMenuItemClickListener(item -> { confirmDelete(recording, null, false); return true; });
                 menu.show();
             });
 
@@ -2040,15 +2138,35 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void confirmDelete(File recording) {
-        new AlertDialog.Builder(this).setTitle("Delete this recording?")
-            .setMessage("This removes its audio, transcript, and summaries from Fieldnotes.")
+    /**
+     * Asks before deleting. From the list the dialog names the recording and says whether its audio is in the
+     * export folder: the copy there is kept, and audio that isn't there gets a warning.
+     */
+    private void confirmDelete(File recording, String title, boolean fromList) {
+        if (recording.equals(Transcription.current) || summaryRunning(recording)) {
+            toast("Wait for the transcript or summary to finish, then delete.");
+            return;
+        }
+        String message = "This removes its audio, transcript, and summaries from Fieldnotes. It can't be undone.";
+        TextView badge = folderBadges.get(recording);
+        if (fromList && badge != null && NoteStore.audio(recording).isFile()) {
+            String where = AudioExportFolder.folder(this) == null ? null : AudioExportFolder.label(this);
+            if (Boolean.TRUE.equals(badge.getTag())) message += "\n\nThe copy in " + where + " is kept.";
+            else message += where == null ? "\n\n\u26a0 This audio hasn't been saved to a folder."
+                : "\n\n\u26a0 This audio hasn't been saved to your folder (" + where + ") yet.";
+        }
+        new AlertDialog.Builder(this).setTitle(title == null ? "Delete this recording?" : "Delete \u201c" + title + "\u201d?")
+            .setMessage(message)
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (dialog, which) -> {
-                if (recording.equals(Transcription.current) || summaryRunning(recording)) return;
+                if (recording.equals(Transcription.current) || summaryRunning(recording)) {
+                    toast("Wait for the transcript or summary to finish, then delete.");
+                    return;
+                }
                 stopPlayback();
                 try {
                     NoteStore.deleteRecording(recording);
-                    showHome();
+                    if (fromList) refreshHome();
+                    else showHome();
                 } catch (IOException e) {
                     toast(e.getMessage());
                 }
@@ -2165,6 +2283,11 @@ public final class MainActivity extends Activity {
             try {
                 String saved = AudioExportFolder.save(app, folder, audio, name);
                 message = "Saved to " + where + " as " + saved;
+                try {
+                    FolderCopies.remember(recording, folder.toString(), saved);
+                } catch (IOException noted) {
+                    android.util.Log.w("Fieldnotes", "Could not note the folder save", noted);
+                }
             } catch (IOException | RuntimeException e) {
                 message = e.getMessage() == null ? "Could not save the audio to the export folder." : e.getMessage();
             }
