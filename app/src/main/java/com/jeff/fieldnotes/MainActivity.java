@@ -351,8 +351,7 @@ public final class MainActivity extends Activity {
         badge.setPadding(dp(7), dp(3), dp(9), dp(3));
         badge.setGravity(Gravity.CENTER_VERTICAL);
         folderBadges.put(recording, badge);
-        showFolderBadge(badge, FolderCopies.isSaved(folderMarker(recording), exportFolder,
-            audioExportName(recording), null));
+        showFolderBadge(badge, FolderCopies.isSaved(folderMarker(recording)));
         LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
         badgeParams.topMargin = dp(7);
         text.addView(badge, badgeParams);
@@ -393,28 +392,43 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Lists the export folder off the main thread and corrects each badge: a file deleted from the
-     * folder clears it, and audio saved before Fieldnotes kept track still counts.
+     * Looks in the export folder, off the main thread, only for recordings that have never been marked as
+     * saved: audio saved there before Fieldnotes kept track gets marked once, and its badge turns to saved.
+     * A recording already marked as saved is never checked again, so moving its file out of the folder
+     * doesn't change its badge.
      */
     private void checkFolderCopies(String exportFolder, File[] recordings) {
         Uri folder = AudioExportFolder.folder(this);
-        if (folder == null || exportFolder == null || recordings.length == 0) return;
+        if (folder == null || exportFolder == null) return;
+        java.util.Map<File, String> unmarked = new java.util.HashMap<>();
+        for (File recording : recordings) {
+            if (FolderCopies.isSaved(folderMarker(recording))) continue;
+            String name = audioExportName(recording);
+            if (FolderCopies.stamp(name) != null) unmarked.put(recording, name);
+        }
+        if (unmarked.isEmpty()) return;
         int generation = homeGeneration;
         android.content.Context app = getApplicationContext();
-        java.util.Map<File, String[]> facts = new java.util.HashMap<>();
-        for (File recording : recordings) facts.put(recording, new String[]{folderMarker(recording), audioExportName(recording)});
         new Thread(() -> {
             java.util.Set<String> names = AudioExportFolder.names(app, folder);
             if (names == null) return;
-            java.util.Map<File, Boolean> saved = new java.util.HashMap<>();
-            for (java.util.Map.Entry<File, String[]> fact : facts.entrySet()) {
-                saved.put(fact.getKey(), FolderCopies.isSaved(fact.getValue()[0], exportFolder, fact.getValue()[1], names));
+            java.util.List<File> found = new java.util.ArrayList<>();
+            for (java.util.Map.Entry<File, String> entry : unmarked.entrySet()) {
+                String older = FolderCopies.olderSave(entry.getValue(), names);
+                if (older == null) continue;
+                try {
+                    FolderCopies.remember(entry.getKey(), exportFolder, older);
+                } catch (IOException e) {
+                    android.util.Log.w("Fieldnotes", "Could not note the folder save", e);
+                }
+                found.add(entry.getKey());
             }
+            if (found.isEmpty()) return;
             runOnUiThread(() -> {
                 if (isDestroyed() || screen != Screen.HOME || generation != homeGeneration) return;
-                for (java.util.Map.Entry<File, Boolean> result : saved.entrySet()) {
-                    TextView badge = folderBadges.get(result.getKey());
-                    if (badge != null) showFolderBadge(badge, result.getValue());
+                for (File recording : found) {
+                    TextView badge = folderBadges.get(recording);
+                    if (badge != null) showFolderBadge(badge, true);
                 }
             });
         }, "folder-copies").start();
@@ -2139,8 +2153,8 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Asks before deleting. From the list the dialog names the recording and says whether its audio is in the
-     * export folder: the copy there is kept, and audio that isn't there gets a warning.
+     * Asks before deleting. From the list the dialog names the recording and says whether its audio was saved to the
+     * export folder: audio that never was gets a warning.
      */
     private void confirmDelete(File recording, String title, boolean fromList) {
         if (recording.equals(Transcription.current) || summaryRunning(recording)) {
@@ -2151,7 +2165,7 @@ public final class MainActivity extends Activity {
         TextView badge = folderBadges.get(recording);
         if (fromList && badge != null && NoteStore.audio(recording).isFile()) {
             String where = AudioExportFolder.folder(this) == null ? null : AudioExportFolder.label(this);
-            if (Boolean.TRUE.equals(badge.getTag())) message += "\n\nThe copy in " + where + " is kept.";
+            if (Boolean.TRUE.equals(badge.getTag())) message += "\n\nIts audio was already saved to your folder.";
             else message += where == null ? "\n\n\u26a0 This audio hasn't been saved to a folder."
                 : "\n\n\u26a0 This audio hasn't been saved to your folder (" + where + ") yet.";
         }
